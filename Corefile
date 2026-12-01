@@ -1,0 +1,17 @@
+{$DOMAIN}:53 {
+    template IN A {
+        answer "{{ .Name }} 60 IN A {$EDGE_IP}"
+    }
+    # AAAA는 빈 응답으로 끝낸다. 없으면 실패 응답 때문에 접속이 느려진다.
+    template IN AAAA {
+        rcode NOERROR
+    }
+    errors
+    log
+}
+
+# 서버와 컨테이너는 도메인별 분기를 못 하므로 나머지 이름은 회사 DNS로 넘긴다.
+.:53 {
+    forward . {$UPSTREAM_DNS}
+    errors
+}

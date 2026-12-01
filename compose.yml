@@ -1,0 +1,63 @@
+# VM1: docker compose up -d
+# VM2: DNS_BIND=<DNS2> docker compose up -d coredns
+services:
+  coredns:
+    image: coredns/coredns:1.12.0
+    command: -conf /Corefile
+    environment:
+      DOMAIN: ${DOMAIN}
+      EDGE_IP: ${EDGE_IP}
+      UPSTREAM_DNS: ${UPSTREAM_DNS}
+    volumes:
+      - ./Corefile:/Corefile:ro
+    ports: # IP를 지정해 호스트의 systemd-resolved(127.0.0.53)와 충돌을 피한다.
+      - "${DNS_BIND:-${DNS1}}:53:53/udp"
+      - "${DNS_BIND:-${DNS1}}:53:53/tcp"
+    restart: unless-stopped
+
+  step-ca:
+    image: smallstep/step-ca:0.28.4
+    volumes:
+      - ./step:/home/step
+    dns: ["${DNS1}", "${DNS2}"] # HTTP-01 검증 때 앱 도메인을 우리 DNS로 푼다.
+    ports:
+      - "${EDGE_IP}:9000:9000"
+    networks:
+      default:
+        aliases: ["ca.${DOMAIN}"] # Traefik이 DNS 없이 CA를 찾는다.
+    restart: unless-stopped
+
+  traefik:
+    image: traefik:v3.6
+    depends_on: [step-ca]
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=internal
+      - --certificatesresolvers.internal.acme.caserver=https://ca.${DOMAIN}:9000/acme/acme/directory
+      - --certificatesresolvers.internal.acme.storage=/data/acme.json
+      - --certificatesresolvers.internal.acme.httpchallenge.entrypoint=web
+      - --providers.docker.exposedbydefault=false
+    environment:
+      LEGO_CA_CERTIFICATES: /certs/root_ca.crt # 없으면 step-ca를 믿지 못해 발급이 실패한다.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./step/certs/root_ca.crt:/certs/root_ca.crt:ro
+      - traefik-data:/data
+    ports:
+      - "${EDGE_IP}:80:80"
+      - "${EDGE_IP}:443:443"
+    restart: unless-stopped
+
+  # 동작 확인용 앱. 온보딩 스크립트가 마지막에 이 주소를 호출한다.
+  whoami:
+    image: traefik/whoami:v1.10
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.whoami.rule=Host(`whoami.${DOMAIN}`)
+    restart: unless-stopped
+
+volumes:
+  traefik-data:
