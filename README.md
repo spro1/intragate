@@ -6,15 +6,19 @@
 - **사용자**는 PC에서 명령 한 줄을 한 번 실행하면 모든 앱 주소를 경고 없이 연다.
 - **운영자**는 스크립트 하나로 도메인, CA, 배포 파일, PC 설정 스크립트를 만든다.
 
-```mermaid
-flowchart LR
-  pc[사용자 PC] -- "① 이름 질의" --> dns[CoreDNS<br>와일드카드 존]
-  pc -- "② https" --> edge[Traefik<br>엣지 프록시]
-  ca[step-ca<br>사설 ACME] -- 앱별 인증서 --> edge
-  edge --> a[컨테이너 앱]
-  edge --> b[다른 서버·VM의 서비스]
-  console[웹 콘솔 / app 명령] -. 배포 .-> a
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img src="docs/architecture.png" alt="아키텍처: 사용자 PC가 CoreDNS에 이름을 묻고 Traefik에 HTTPS로 접속한다. Traefik은 step-ca에서 앱별 인증서를 받아 호스트 이름에 따라 컨테이너 앱으로 넘기고, 컨테이너 앱은 다른 VM의 서비스로 IP:포트 연결을 넘길 수 있다. 개발자는 웹 콘솔로 배포하고 관리한다. 쿠버네티스는 예정이다." width="100%">
+</picture>
+
+1. PC가 `<이름>.<도메인>`을 물으면 CoreDNS가 엣지 IP를 답한다.
+2. PC가 Traefik에 HTTPS로 접속한다. Traefik은 step-ca에서 받은 앱별 인증서로 응답하고, 호스트 이름을 보고 앱으로 넘긴다.
+3. 앱은 이 서버의 컨테이너이거나, 다른 서버·VM에 떠 있는 서비스로 연결을 넘기는 작은 컨테이너다.
+4. 개발자는 웹 콘솔이나 `app` 명령으로 배포한다. 컨테이너에 붙은 라벨을 Traefik이 읽어 주소가 바로 열린다.
+
+파란 실선은 요청이 지나가는 길, 회색 실선은 내부 연결, 점선은 배포와 예정 항목이다.
+
+<sub>그림은 [stack-diagram](https://github.com/caru-ini/stack-diagram)으로 그렸다. 로고는 각 소유자의 상표다(출처: svgl, gilbarbara/logos, CNCF Artwork, Lucide, smallstep).</sub>
 
 | 구성 요소 | 역할 |
 |---|---|
