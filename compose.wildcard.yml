@@ -1,0 +1,8 @@
+# TLS_MODE=wildcard: 직접 등록한 와일드카드 인증서 한 장을 모든 앱에 쓴다.
+services:
+  traefik:
+    environment:
+      TRAEFIK_ENTRYPOINTS_WEBSECURE_HTTP_TLS: "true"
+      TRAEFIK_PROVIDERS_FILE_FILENAME: /tls/dynamic.yml
+    volumes:
+      - ./tls:/tls:ro

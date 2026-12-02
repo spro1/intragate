@@ -1,0 +1,19 @@
+# 웹 콘솔: https://console.<도메인> 에서 앱을 배포·관리한다.
+services:
+  console:
+    build: ./console
+    image: private-apps/console
+    # 콘솔이 호스트의 docker에 "이 폴더를 마운트하라"고 시키므로 컨테이너 안팎의 경로가 같아야 한다.
+    # 그래서 반드시 이 폴더에서 docker compose를 실행한다.
+    working_dir: ${PWD}
+    volumes:
+      - ${PWD}:${PWD}
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      DOMAIN: ${DOMAIN}
+      APP_NETWORK: ${APP_NETWORK:-private-apps}
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.console.rule=Host(`console.${DOMAIN}`)
+      - traefik.http.services.console.loadbalancer.server.port=8080
+    restart: unless-stopped

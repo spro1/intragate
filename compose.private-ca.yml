@@ -1,0 +1,23 @@
+# 사설 루트 CA가 있을 때만 붙는다(ca/root_ca.crt).
+services:
+  traefik:
+    environment:
+      LEGO_CA_CERTIFICATES: /ca/root_ca.crt # 없으면 사설 ACME 서버를 믿지 못해 발급이 실패한다.
+      LEGO_CA_SYSTEM_CERT_POOL: "true"
+    volumes:
+      - ./ca/root_ca.crt:/ca/root_ca.crt:ro
+
+  # 앱 컨테이너용 번들을 만들고 끝난다: 공인 루트 + 사설 루트.
+  # SSL_CERT_FILE 등은 기본 번들을 대체하므로 사설 루트만 넣으면 공인 HTTPS 호출이 깨진다.
+  ca-bundle:
+    image: alpine/openssl:3.5.9
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        cat /etc/ssl/certs/ca-certificates.crt /ca/root_ca.crt > /ca/ca-bundle.crt &&
+        openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage
+        -in /ca/ca-bundle.crt -out /ca/truststore.p12 -passout pass:changeit &&
+        chmod 644 /ca/truststore.p12
+    volumes:
+      - ./ca:/ca
+    restart: "no"

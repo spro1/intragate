@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# 로컬 docker(또는 podman)에서 전체 스택을 띄워 DNS → ACME 발급 → HTTPS를 확인한다.
+# 로컬 docker(또는 podman)에서 전체 스택을 띄워 DNS → 인증서 → HTTPS를 확인한다.
 # PC의 DNS나 신뢰 저장소는 건드리지 않는다.
-#   ./test-local.sh        띄우고 확인
-#   ./test-local.sh down   정리
+#   ./test-local.sh                     사설 CA(step-ca) 방식으로 띄우고 확인
+#   TLS_MODE=wildcard ./test-local.sh   와일드카드 인증서 방식으로 확인
+#   ./test-local.sh down                정리
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,29 +12,109 @@ elif podman compose version >/dev/null 2>&1; then compose="podman compose"
 else echo "오류: docker compose 또는 podman compose가 필요합니다." >&2; exit 1
 fi
 
-W=.local-test
-dc() { (cd $W/out/deploy && $compose -p private-apps-test -f compose.yml -f ../../../compose.local.yml "$@"); }
+W=.local-test D=.local-test/out/deploy
+dc() { (cd $D && COMPOSE_FILE=$(cat .compose-file) $compose -p private-apps-test --profile test "$@"); }
 
 # 이전 실행의 인증서(acme.json)가 새 CA와 섞이지 않게 볼륨까지 지운다.
-[ ! -d $W/out/deploy ] || dc --profile test down -v --remove-orphans
+export DOCKER=${compose%% *} APP_NETWORK=private-apps-test
+if [ -f $D/.compose-file ]; then
+  for a in $D/apps/*/; do [ ! -d "$a" ] || $D/app remove "$(basename "$a")" >/dev/null 2>&1 || true; done
+  dc down -v --remove-orphans
+fi
 rm -rf $W
 [ "${1:-}" != down ] || exit 0
 
 mkdir $W
-cp -R setup.sh compose.yml Corefile onboarding $W/
-DOMAIN=${DOMAIN:-apps.custom.internal} EDGE_IP=172.30.53.10 DNS1=172.30.53.53 DNS2=172.30.53.53 \
-  UPSTREAM_DNS=1.1.1.1 ROOT_PW=local-test-only $W/setup.sh >/dev/null
+cp -R setup.sh compose*.yml Corefile onboarding app console $W/
+export DOMAIN=${DOMAIN:-apps.custom.internal} TLS_MODE=${TLS_MODE:-step-ca} DNS_MODE=builtin
+export EDGE_IP=172.30.53.10 DNS1=172.30.53.53 DNS2=172.30.53.53 UPSTREAM_DNS=1.1.1.1 ROOT_PW=local-test-only
+local_files=compose.local.yml
 
-dc up -d
-echo "인증서 발급을 기다리는 중..."
+case $TLS_MODE in
+  step-ca)
+    local_files+=:compose.local.step-ca.yml ;;
+  wildcard) # 일회용 CA로 와일드카드 인증서를 만들어 등록한다.
+    wc=$PWD/$W/wildcard; mkdir "$wc"
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 -subj "/CN=local test CA" \
+      -keyout "$wc/ca.key" -out "$wc/ca.crt" 2>/dev/null
+    printf 'subjectAltName=DNS:*.%s\n' "$DOMAIN" > "$wc/ext"
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=*.$DOMAIN" \
+        -keyout "$wc/wildcard.key" 2>/dev/null |
+      openssl x509 -req -CA "$wc/ca.crt" -CAkey "$wc/ca.key" -set_serial 1 -days 1 \
+        -extfile "$wc/ext" -out "$wc/wildcard.crt" 2>/dev/null
+    export WILDCARD_CERT=$wc/wildcard.crt WILDCARD_KEY=$wc/wildcard.key CA_CERT=$wc/ca.crt ;;
+  *) echo "오류: 로컬 테스트는 TLS_MODE=step-ca, wildcard만 지원합니다." >&2; exit 1 ;;
+esac
+$W/setup.sh >/dev/null </dev/null
+
+cp compose.local.yml $D/
+cat > $D/compose.local.step-ca.yml <<'EOF'
+services:
+  step-ca:
+    ports: !reset []
+    user: "0" # 바인드 마운트 소유권 문제를 피한다. 로컬 테스트 전용.
+EOF
+echo "$(sed -n 's/^COMPOSE_FILE=//p' $D/.env):$local_files" > $D/.compose-file
+
+dc up -d --build coredns traefik whoami console
+[ "$TLS_MODE" != step-ca ] || dc up -d step-ca
+dc run --rm ca-bundle >/dev/null
+echo "확인 중 ($TLS_MODE)..."
 for _ in $(seq 20); do
-  if dc --profile test run --rm test 2>/dev/null; then
-    printf '\n통과: DNS, 인증서 발급, HTTPS 모두 동작합니다.\n정리: ./test-local.sh down\n'
-    exit 0
+  if dc run --rm test 2>/dev/null && dc run --rm apptest 2>/dev/null; then
+    stack_ok=1; break
   fi
   sleep 3
 done
+if [ -z "${stack_ok:-}" ]; then
+  echo "실패: 60초 안에 https 접속이 되지 않았습니다. 로그:" >&2
+  dc logs --tail 30 >&2
+  exit 1
+fi
 
-echo "실패: 60초 안에 https 접속이 되지 않았습니다. 로그:" >&2
-dc logs --tail 30 coredns step-ca traefik >&2
-exit 1
+# 배포 도구: 이미지 배포, tar 빌드 배포, 이름 중복 거부, 목록, 삭제.
+reach() { dc run --rm test -fsS --max-time 10 -o /dev/null -w "PC → $1: %{http_code}\n" --cacert /root_ca.crt "https://$1.$DOMAIN" 2>/dev/null; }
+fail() { echo "실패: $*" >&2; exit 1; }
+$D/app deploy hello traefik/whoami:v1.10 2>/dev/null
+printf 'FROM traefik/whoami:v1.10\n' > $W/Dockerfile
+tar -cf - -C $W Dockerfile | $D/app deploy built - -e 'GREETING=it'"'"'s $HOME' 2>/dev/null
+! $D/app deploy hello traefik/whoami:v1.10 2>/dev/null || fail "중복 이름이 거부되지 않았습니다."
+! $D/app deploy whoami traefik/whoami:v1.10 2>/dev/null || fail "예약된 이름이 거부되지 않았습니다."
+$D/app list
+for a in hello built; do
+  for _ in $(seq 20); do reach $a && continue 2; sleep 3; done
+  fail "$a 앱에 접속되지 않습니다."
+done
+$D/app remove hello
+! $D/app list | grep -q '^hello' || fail "삭제한 앱이 목록에 남아 있습니다."
+
+# 웹 콘솔: 로그인 → 이미지 배포 → zip 업로드 배포 → 다른 사용자가 남의 앱을 못 건드리는지.
+pw=$(dc logs console 2>/dev/null | sed -n 's/.*비밀번호: \([0-9a-f]*\).*/\1/p' | head -1)
+[ -n "$pw" ] || fail "콘솔 로그에서 초기 관리자 비밀번호를 찾지 못했습니다."
+printf 'FROM traefik/whoami:v1.10\n' > $D/Dockerfile
+(cd $D && rm -rf webzip && mkdir webzip && cp Dockerfile webzip/ && zip -qr web.zip webzip && rm -rf webzip Dockerfile)
+web() { dc run --rm -v "$PWD/$D/web.zip:/web.zip:ro" --entrypoint sh test -c "$1" 2>/dev/null; }
+web "
+  set -e
+  c='curl -sS --max-time 120 --cacert /root_ca.crt -b /tmp/j -c /tmp/j'
+  u=https://console.$DOMAIN
+  for i in \$(seq 20); do \$c -o /dev/null \$u/login && break; sleep 3; done
+  \$c -o /dev/null -d user=admin -d password=$pw \$u/login
+  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 \$u/deploy | grep -q '배포했습니다' || { echo '이미지 배포 실패'; exit 1; }
+  \$c -F name=webzip -F kind=upload -F file=@/web.zip \$u/deploy | grep -q '배포했습니다' || { echo 'zip 배포 실패'; exit 1; }
+  \$c -o /dev/null -d user=dev1 -d password=dev1-password \$u/users
+  \$c -o /dev/null -X POST \$u/logout
+  \$c -o /dev/null -d user=dev1 -d password=dev1-password \$u/login
+  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 \$u/deploy | grep -q '다른 사용자의 앱' || { echo '남의 앱 교체가 막히지 않음'; exit 1; }
+  [ \$(\$c -o /dev/null -w '%{http_code}' -X POST \$u/apps/webimg/remove) = 403 ] || { echo '남의 앱 삭제가 막히지 않음'; exit 1; }
+  [ \$(\$c -o /dev/null -w '%{http_code}' \$u/users) = 403 ] || { echo '개발자가 사용자 관리에 접근됨'; exit 1; }
+  echo '콘솔: 로그인, 이미지 배포, zip 배포, 권한 분리 확인'
+" || fail "웹 콘솔 확인 실패"
+for a in webimg webzip; do
+  for _ in $(seq 20); do reach $a && continue 2; sleep 3; done
+  fail "$a 앱에 접속되지 않습니다."
+done
+
+printf '\n통과: DNS, 인증서, HTTPS, 앱 간 호출, 배포 도구, 웹 콘솔 모두 동작합니다.\n정리: ./test-local.sh down\n'
+exit 0
+

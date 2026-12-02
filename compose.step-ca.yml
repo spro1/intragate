@@ -1,0 +1,16 @@
+# TLS_MODE=step-ca: 사내 ACME 서버를 함께 띄운다.
+services:
+  step-ca:
+    image: smallstep/step-ca:0.28.4
+    volumes:
+      - ./step:/home/step
+    dns: ["${DNS1}", "${DNS2}"] # HTTP-01 검증 때 앱 도메인을 풀 수 있어야 한다.
+    ports:
+      - "${EDGE_IP}:9000:9000"
+    networks:
+      default:
+        aliases: ["ca.${DOMAIN}"] # Traefik이 DNS 없이 CA를 찾는다.
+    restart: unless-stopped
+
+  traefik:
+    depends_on: [step-ca]

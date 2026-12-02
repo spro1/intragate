@@ -1,21 +1,35 @@
 set -euo pipefail
 [ "$(id -u)" = 0 ] || exec sudo bash "$0"
 
-systemctl is-active --quiet systemd-resolved ||
-  { echo "systemd-resolved가 필요합니다. 다른 리졸버를 쓰면 $DOMAIN 을 $DNS1, $DNS2 로 보내도록 직접 설정하세요." >&2; exit 1; }
-mkdir -p /etc/systemd/resolved.conf.d
-printf '[Resolve]\nDNS=%s %s\nDomains=~%s\n' "$DNS1" "$DNS2" "$DOMAIN" > /etc/systemd/resolved.conf.d/private-apps.conf
-systemctl restart systemd-resolved
+if [ -n "$DNS1" ]; then
+  systemctl is-active --quiet systemd-resolved ||
+    { echo "systemd-resolved가 필요합니다. 다른 리졸버를 쓰면 $DOMAIN 을 $DNS1, $DNS2 로 보내도록 직접 설정하세요." >&2; exit 1; }
+  mkdir -p /etc/systemd/resolved.conf.d
+  printf '[Resolve]\nDNS=%s %s\nDomains=~%s\n' "$DNS1" "$DNS2" "$DOMAIN" > /etc/systemd/resolved.conf.d/private-apps.conf
+  systemctl restart systemd-resolved
+fi
 
-if command -v update-ca-certificates >/dev/null; then
-  printf '%s\n' "$ROOT_CA" > /usr/local/share/ca-certificates/private-apps-root.crt
-  update-ca-certificates
-elif command -v update-ca-trust >/dev/null; then
-  printf '%s\n' "$ROOT_CA" > /etc/pki/ca-trust/source/anchors/private-apps-root.crt
-  update-ca-trust
-else
-  echo "신뢰 저장소 갱신 명령을 찾지 못했습니다(update-ca-certificates, update-ca-trust)." >&2
-  exit 1
+if [ -n "$ROOT_CA" ]; then
+  if command -v update-ca-certificates >/dev/null; then
+    crt=/usr/local/share/ca-certificates/private-apps-root.crt
+    printf '%s\n' "$ROOT_CA" > "$crt"
+    update-ca-certificates
+  elif command -v update-ca-trust >/dev/null; then
+    crt=/etc/pki/ca-trust/source/anchors/private-apps-root.crt
+    printf '%s\n' "$ROOT_CA" > "$crt"
+    update-ca-trust
+  else
+    echo "신뢰 저장소 갱신 명령을 찾지 못했습니다(update-ca-certificates, update-ca-trust)." >&2
+    exit 1
+  fi
+  # Firefox는 자체 저장소를 쓰므로 정책으로 루트를 넣는다. 기존 정책 파일은 덮어쓰지 않는다.
+  ff=/etc/firefox/policies/policies.json
+  if [ -e "$ff" ]; then
+    echo "Firefox 정책 파일이 이미 있습니다. $ff 의 Certificates.Install 에 $crt 를 직접 추가하세요." >&2
+  else
+    mkdir -p "${ff%/*}"
+    printf '{"policies":{"Certificates":{"Install":["%s"]}}}\n' "$crt" > "$ff"
+  fi
 fi
 
 if curl -fsS -o /dev/null --max-time 10 "https://whoami.$DOMAIN"; then

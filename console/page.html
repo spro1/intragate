@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>앱 콘솔</title>
+<style>
+  :root { --fg: #1a1a1a; --muted: #666; --line: #ddd; --bg: #fff; --soft: #f5f5f5; --accent: #1558d6; --danger: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fg: #eee; --muted: #aaa; --line: #444; --bg: #181818; --soft: #242424; --accent: #8ab4f8; --danger: #f28b82; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 960px; padding: 16px; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 16px; }
+  header strong { margin-right: auto; }
+  header form { margin: 0; }
+  a { color: var(--accent); }
+  h2 { font-size: 17px; margin: 28px 0 8px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td form { display: inline; }
+  label { display: block; margin: 12px 0 4px; font-weight: 600; }
+  input[type=text], input[type=password], input[type=file], select, textarea { width: 100%; max-width: 520px; padding: 8px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+  button { padding: 8px 14px; font: inherit; color: inherit; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); margin-top: 16px; }
+  button.danger { color: var(--danger); }
+  .msg { padding: 10px 12px; background: var(--soft); border-left: 4px solid var(--accent); }
+  .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+  pre { padding: 12px; background: var(--soft); overflow-x: auto; max-height: 360px; font-size: 13px; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0 0; max-width: 544px; }
+</style>
+</head>
+<body>
+{{if not .User}}
+  <h1>앱 콘솔</h1>
+  {{if .Msg}}<p class="msg">{{.Msg}}</p>{{end}}
+  <form method="post" action="/login">
+    <label for="user">아이디</label>
+    <input type="text" id="user" name="user" autocomplete="username" required autofocus>
+    <label for="password">비밀번호</label>
+    <input type="password" id="password" name="password" autocomplete="current-password" required>
+    <div><button class="primary">로그인</button></div>
+  </form>
+{{else}}
+  <header>
+    <strong>앱 콘솔 · {{.Domain}}</strong>
+    <a href="/">앱</a>
+    {{if .Admin}}<a href="/users">사용자</a>{{end}}
+    <a href="/account">내 계정</a>
+    <form method="post" action="/logout"><button>로그아웃 ({{.User}})</button></form>
+  </header>
+  {{if .Msg}}<p class="msg">{{.Msg}}</p>{{end}}
+  {{if .Out}}<pre>{{.Out}}</pre>{{end}}
+
+  {{if eq .View "apps"}}
+    <h2>배포된 앱</h2>
+    {{if .Apps}}
+    <div class="scroll"><table>
+      <tr><th>이름</th><th>주소</th><th>상태</th><th>소유자</th><th>이미지</th><th></th></tr>
+      {{range .Apps}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td><a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a></td>
+        <td>{{.Status}}</td>
+        <td>{{if .Owner}}{{.Owner}}{{else}}-{{end}}</td>
+        <td>{{.Image}}</td>
+        <td>{{if and .Mine .Owner}}
+          <a href="/apps/{{.Name}}/logs" target="_blank">로그</a>
+          <form method="post" action="/apps/{{.Name}}/remove" onsubmit="return confirm('{{.Name}} 앱을 삭제할까요?')"><button class="danger">삭제</button></form>
+        {{end}}</td>
+      </tr>
+      {{end}}
+    </table></div>
+    {{else}}<p>배포된 앱이 없습니다.</p>{{end}}
+
+    <h2>앱 배포</h2>
+    <form method="post" action="/deploy" enctype="multipart/form-data">
+      <label for="name">이름</label>
+      <input type="text" id="name" name="name" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="63">
+      <p class="hint">주소는 https://이름.{{.Domain}} 이 됩니다. 내 앱의 이름을 다시 쓰면 새 버전으로 교체됩니다.</p>
+
+      <label for="kind">배포 방식</label>
+      <select id="kind" name="kind">
+        <option value="upload">소스 압축파일 올리기</option>
+        <option value="git">Git 저장소 주소</option>
+        <option value="image">컨테이너 이미지</option>
+      </select>
+      <p class="hint">고른 방식의 칸만 채우면 됩니다. 소스에는 최상위에 Dockerfile이 있어야 합니다.</p>
+
+      <fieldset><legend>소스 압축파일</legend>
+        <input type="file" name="file" accept=".zip,.tar,.tgz,.gz" aria-label="소스 압축파일">
+        <p class="hint">zip, tar, tar.gz (512MB까지)</p>
+      </fieldset>
+      <fieldset><legend>Git 저장소</legend>
+        <label for="git">주소</label>
+        <input type="text" id="git" name="git" placeholder="https://git.example.com/team/app.git">
+        <label for="branch">브랜치 (비우면 기본 브랜치)</label>
+        <input type="text" id="branch" name="branch">
+      </fieldset>
+      <fieldset><legend>컨테이너 이미지</legend>
+        <input type="text" name="image" placeholder="registry.example.com/team/app:1.0" aria-label="컨테이너 이미지">
+      </fieldset>
+
+      <label for="port">앱이 듣는 포트</label>
+      <input type="text" id="port" name="port" inputmode="numeric" pattern="[0-9]*" placeholder="예: 8080">
+      <p class="hint">이미지가 포트를 하나만 노출하면 비워도 됩니다.</p>
+
+      <label for="env">환경변수</label>
+      <textarea id="env" name="env" rows="3" placeholder="KEY=값 (한 줄에 하나)"></textarea>
+
+      <div><button class="primary">배포</button></div>
+      <p class="hint">빌드가 끝날 때까지 페이지가 기다립니다. 몇 분 걸릴 수 있습니다.</p>
+    </form>
+  {{end}}
+
+  {{if eq .View "users"}}
+    <h2>사용자</h2>
+    <div class="scroll"><table>
+      <tr><th>아이디</th><th>권한</th><th></th></tr>
+      {{range .Users}}
+      <tr>
+        <td>{{.Name}}</td>
+        <td>{{if .Admin}}관리자{{else}}개발자{{end}}</td>
+        <td>{{if ne .Name $.User}}<form method="post" action="/users/{{.Name}}/delete" onsubmit="return confirm('{{.Name}} 계정을 삭제할까요?')"><button class="danger">삭제</button></form>{{end}}</td>
+      </tr>
+      {{end}}
+    </table></div>
+    <h2>사용자 추가</h2>
+    <form method="post" action="/users">
+      <label for="nuser">아이디</label>
+      <input type="text" id="nuser" name="user" required>
+      <label for="npw">비밀번호 (8자 이상)</label>
+      <input type="password" id="npw" name="password" autocomplete="new-password" required minlength="8">
+      <label><input type="checkbox" name="admin" value="1"> 관리자 권한</label>
+      <div><button class="primary">추가</button></div>
+    </form>
+  {{end}}
+
+  {{if eq .View "account"}}
+    <h2>비밀번호 변경</h2>
+    <form method="post" action="/account">
+      <label for="cur">현재 비밀번호</label>
+      <input type="password" id="cur" name="current" autocomplete="current-password" required>
+      <label for="new">새 비밀번호 (8자 이상)</label>
+      <input type="password" id="new" name="new" autocomplete="new-password" required minlength="8">
+      <div><button class="primary">변경</button></div>
+    </form>
+  {{end}}
+{{end}}
+</body>
+</html>

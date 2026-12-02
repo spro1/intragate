@@ -1,15 +1,11 @@
 # 로컬 테스트용 덮어쓰기. test-local.sh가 사용한다.
-# 호스트 포트를 열지 않고 고정 IP 네트워크 안에서 DNS → ACME 발급 → HTTPS를 확인한다.
+# 호스트 포트를 열지 않고 고정 IP 네트워크 안에서 DNS → 인증서 → HTTPS를 확인한다.
 services:
   coredns:
     ports: !reset []
     networks:
       default:
         ipv4_address: 172.30.53.53
-
-  step-ca:
-    ports: !reset []
-    user: "0" # 바인드 마운트 소유권 문제를 피한다. 로컬 테스트 전용.
 
   traefik:
     ports: !reset []
@@ -18,17 +14,31 @@ services:
       default:
         ipv4_address: 172.30.53.10
 
+  console:
+    security_opt: ["label=disable"]
+
   # PC 역할: 우리 DNS만 쓰고 루트 CA만 믿는 상태로 앱에 접속한다.
   test:
     image: curlimages/curl:8.11.1
     profiles: [test]
     dns: ["172.30.53.53"]
     volumes:
-      - ./step/certs/root_ca.crt:/root_ca.crt:ro
-    command: ["-fsS", "--max-time", "10", "--cacert", "/root_ca.crt", "https://whoami.${DOMAIN}"]
+      - ./ca/root_ca.crt:/root_ca.crt:ro
+    command: ["-fsS", "--max-time", "10", "-o", "/dev/null", "-w", "PC → 앱: %{http_code}\n", "--cacert", "/root_ca.crt", "https://whoami.${DOMAIN}"]
+
+  # 앱 역할: app.yml만으로(인증서 옵션 없이) 다른 앱을 호출한다.
+  apptest:
+    extends:
+      file: app.yml
+      service: app
+    image: curlimages/curl:8.11.1
+    profiles: [test]
+    restart: "no"
+    command: ["-fsS", "--max-time", "10", "-o", "/dev/null", "-w", "앱 → 앱: %{http_code}\n", "https://whoami.${DOMAIN}"]
 
 networks:
   default:
+    name: private-apps-test
     ipam:
       config:
         - subnet: 172.30.53.0/24

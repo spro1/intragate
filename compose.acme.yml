@@ -1,0 +1,14 @@
+# TLS_MODE=step-ca, acme: ACME 서버(사설 또는 공인)에서 앱별 인증서를 받는다.
+services:
+  traefik:
+    environment:
+      TRAEFIK_ENTRYPOINTS_WEBSECURE_HTTP_TLS_CERTRESOLVER: internal
+      TRAEFIK_CERTIFICATESRESOLVERS_INTERNAL_ACME_CASERVER: ${ACME_URL}
+      TRAEFIK_CERTIFICATESRESOLVERS_INTERNAL_ACME_EMAIL: ${ACME_EMAIL:-}
+      TRAEFIK_CERTIFICATESRESOLVERS_INTERNAL_ACME_STORAGE: /data/acme.json
+      TRAEFIK_CERTIFICATESRESOLVERS_INTERNAL_ACME_HTTPCHALLENGE_ENTRYPOINT: web
+    volumes:
+      - traefik-data:/data
+
+volumes:
+  traefik-data:
