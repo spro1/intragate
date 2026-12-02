@@ -6,6 +6,7 @@ cd "$(dirname "$0")"
 DOCKER=${DOCKER:-docker}
 NETWORK=${APP_NETWORK:-private-apps}
 DOMAIN=$(sed -n 's/^DOMAIN=//p' .env)
+PORT=${APP_URL_PORT:+:$APP_URL_PORT} # 엣지가 443이 아닌 포트로 열려 있을 때만 주소에 붙인다.
 
 die() { echo "오류: $*" >&2; exit 1; }
 usage() {
@@ -15,7 +16,11 @@ usage() {
   app deploy <이름> <이미지> [옵션]      이미지를 배포
   app deploy <이름> - [옵션]             표준 입력의 tar(Dockerfile 포함)를 빌드해 배포
   app deploy <이름> <git 주소> [옵션]    http(s) 저장소를 받아 빌드해 배포 (주소#브랜치)
+  app deploy <이름> <IP:포트>            이미 떠 있는 서비스(다른 서버 포함)에 주소만 붙임
+                                         이 서버에서 도는 서비스는 localhost:<포트>
   app logs <이름>                        최근 로그
+  app restart <이름>                     앱 재시작
+  app stats                              실행 중인 앱의 CPU·메모리 사용량
   app remove <이름>                      앱 삭제
 
 deploy 옵션:
@@ -30,10 +35,16 @@ EOF
 
 # 프록시에 등록된 줄을 "이름<TAB>주소<TAB>이미지<TAB>상태"로 낸다. 이 도구 밖에서 띄운 컨테이너도 포함한다.
 apps() {
-  $DOCKER ps -a --format '{{.Image}}|{{.Status}}|{{.Labels}}' | while IFS='|' read -r image status labels; do
-    host=$(printf '%s' "$labels" | grep -o 'Host(`[^`]*`)' | head -1 | sed 's/Host(`\(.*\)`)/\1/') || true
-    [ -z "$host" ] || printf '%s\thttps://%s\t%s\t%s\n' "${host%%.*}" "$host" "$image" "$status"
-  done | sort
+  {
+    $DOCKER ps -a --format '{{.Image}}|{{.Status}}|{{.Labels}}' | while IFS='|' read -r image status labels; do
+      host=$(printf '%s' "$labels" | grep -o 'Host(`[^`]*`)' | head -1 | sed 's/Host(`\(.*\)`)/\1/') || true
+      [ -n "$host" ] || continue
+      # IP:포트로 연결한 외부 서비스는 이미지 자리에 대상을 보여 준다.
+      target=$(printf '%s' "$labels" | grep -o 'private-apps.target[=:][0-9.:]*' | head -1 | sed 's/^[^=:]*[=:]//') || true
+      [ -z "$target" ] || image=http://$target
+      printf '%s\thttps://%s%s\t%s\t%s\n' "${host%%.*}" "$host" "$PORT" "$image" "$status"
+    done
+  } | sort
 }
 
 check_name() {
@@ -60,8 +71,11 @@ deploy() {
   check_name "$name"
   case $name in ca|whoami|console) die "'$name' 은 예약된 이름입니다." ;; esac
   [ -z "$port" ] || [[ $port =~ ^[0-9]+$ ]] || die "포트는 숫자여야 합니다: $port"
-  local git= branch=
-  if [[ $src =~ ^https?:// ]]; then
+  local git= branch= proxy=
+  [[ ! $src =~ ^localhost:[0-9]{1,5}$ ]] || src=127.0.0.1:${src#*:}
+  if [[ $src =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$ ]]; then
+    proxy=$src
+  elif [[ $src =~ ^https?:// ]]; then
     # 주소 형식을 좁게 받아 git의 다른 전송 방식(ext:: 등)으로 명령이 실행되는 것을 막는다.
     [[ $src =~ ^https?://[A-Za-z0-9._~:/@%+-]+(#[A-Za-z0-9._/-]+)?$ ]] || die "git 주소가 잘못됐습니다."
     git=${src%%#*}
@@ -94,7 +108,18 @@ deploy() {
     echo "services:"
     echo "  app:"
     echo "    extends: { file: ../../app.yml, service: app }"
-    if [ "$src" = - ] || [ -n "$git" ]; then
+    if [ -n "$proxy" ]; then
+      # 외부 서비스: 받은 연결을 그대로 넘기는 작은 컨테이너를 띄운다. 다른 앱과 같은 경로로 바로 반영된다.
+      port=8080
+      local dest=$proxy
+      # 컨테이너 안의 127.0.0.1은 컨테이너 자신이다. 서버(호스트)를 뜻하므로 호스트 게이트웨이로 바꾼다.
+      if [[ $proxy == 127.* ]]; then
+        dest=host.docker.internal:${proxy##*:}
+        echo "    extra_hosts: [\"host.docker.internal:host-gateway\"]"
+      fi
+      echo "    image: alpine/socat:1.8.0.3"
+      echo "    command: [\"TCP-LISTEN:8080,fork,reuseaddr\", \"TCP:$dest\"]"
+    elif [ "$src" = - ] || [ -n "$git" ]; then
       local s="apps/$name/src" ctx=src
       rm -rf "$s"; mkdir "$s"
       if [ -n "$git" ]; then
@@ -118,6 +143,7 @@ deploy() {
     echo "      - traefik.enable=true"
     echo "      - traefik.http.routers.$name.rule=Host(\`$name.$DOMAIN\`)"
     [ -z "$port" ] || echo "      - traefik.http.services.$name.loadbalancer.server.port=$port"
+    [ -z "$proxy" ] || echo "      - private-apps.target=$proxy"
     if [ ${#envs[@]} -gt 0 ]; then
       echo "    environment:"
       for e in "${envs[@]}"; do
@@ -132,7 +158,7 @@ deploy() {
   dc up -d --build --force-recreate >&2 || fail "컨테이너를 띄우지 못했습니다."
   sleep 3 # 시작하자마자 죽는 앱을 잡는다.
   dc ps --status running -q | grep -q . || fail "컨테이너가 시작 직후 종료됐습니다. 위 로그를 확인하세요."
-  echo "배포됨: https://$name.$DOMAIN"
+  echo "배포됨: https://$name.$DOMAIN$PORT"
 }
 
 cmd=${1:-}; shift || true
@@ -146,6 +172,23 @@ case $cmd in
     name=${1:-}; check_name "$name"
     [ -d "apps/$name" ] || die "'$name' 은 이 도구로 배포한 앱이 아닙니다."
     dc logs --tail 100 ;;
+  restart)
+    name=${1:-}; check_name "$name"
+    [ -d "apps/$name" ] || die "'$name' 은 이 도구로 배포한 앱이 아닙니다."
+    dc restart >&2
+    echo "재시작됨: $name" ;;
+  stats) # "이름<TAB>CPU<TAB>메모리<TAB>메모리 비율<TAB>재시작 횟수". 한 번 재는 데 1~2초 걸린다.
+    # 이름이 아니라 ID로 짝짓는다. docker CLI가 podman에 붙으면 이름의 첫 글자를 잘라 낸다.
+    s=$($DOCKER stats --no-stream --format '{{.ID}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}' 2>/dev/null) || s=
+    $DOCKER ps --format '{{.ID}}|{{.Labels}}' | while IFS='|' read -r cname labels; do
+      host=$(printf '%s' "$labels" | grep -o 'Host(`[^`]*`)' | head -1 | sed 's/Host(`\(.*\)`)/\1/') || true
+      [ -n "$host" ] || continue
+      line=$(printf '%s\n' "$s" | awk -F'|' -v n="$cname" 'substr($1, 1, 12) == substr(n, 1, 12)' | head -1)
+      [ -n "$line" ] || continue
+      IFS='|' read -r _ cpu mem memp <<<"$line"
+      restarts=$($DOCKER inspect -f '{{.RestartCount}}' "$cname" 2>/dev/null) || restarts=0
+      printf '%s\t%s\t%s\t%s\t%s\n' "${host%%.*}" "$cpu" "${mem%% /*}" "$memp" "$restarts"
+    done | sort ;;
   remove)
     name=${1:-}; check_name "$name"
     [ -d "apps/$name" ] || die "'$name' 은 이 도구로 배포한 앱이 아닙니다."

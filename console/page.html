@@ -3,150 +3,609 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>앱 콘솔</title>
+{{if eq .View "monitor"}}<meta http-equiv="refresh" content="10">{{end}}
+<title>Self Hosting DNS App</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233b5bdb'/%3E%3Cpath d='M16 9l8 14H8z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-  :root { --fg: #1a1a1a; --muted: #666; --line: #ddd; --bg: #fff; --soft: #f5f5f5; --accent: #1558d6; --danger: #b3261e; }
+  :root {
+    --bg: #f4f5f7; --card: #fff; --fg: #16181d; --muted: #667085; --line: #e3e6eb; --field: #fff; --soft: #f4f5f7;
+    --accent: #3b5bdb; --accent-fg: #fff; --accent-soft: #eef2ff;
+    --ok: #12805c; --ok-soft: #e6f6ef; --warn: #9a6700; --warn-soft: #fff4d6; --danger: #c0362c; --danger-soft: #fdecea;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 20px rgba(16, 24, 40, .05);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
   @media (prefers-color-scheme: dark) {
-    :root { --fg: #eee; --muted: #aaa; --line: #444; --bg: #181818; --soft: #242424; --accent: #8ab4f8; --danger: #f28b82; }
+    :root {
+      --bg: #0f1115; --card: #181b21; --fg: #eceef2; --muted: #98a2b3; --line: #2b303a; --field: #12141a; --soft: #20242c;
+      --accent: #7c93ff; --accent-fg: #0f1115; --accent-soft: #1d2440;
+      --ok: #4cc79a; --ok-soft: #12291f; --warn: #f2c94c; --warn-soft: #302810; --danger: #ff8a80; --danger-soft: #33191a;
+      --shadow: none;
+    }
   }
   * { box-sizing: border-box; }
-  body { margin: 0 auto; max-width: 960px; padding: 16px; font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 16px; }
-  header strong { margin-right: auto; }
-  header form { margin: 0; }
-  a { color: var(--accent); }
-  h2 { font-size: 17px; margin: 28px 0 8px; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 22px; letter-spacing: -.02em; }
+  h2 { font-size: 16px; letter-spacing: -.01em; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+  main.wrap { padding-bottom: 64px; }
+  .mono { font-family: var(--mono); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* 상단 바 */
+  .top { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-top: 10px; padding-bottom: 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--fg); }
+  .brand:hover { text-decoration: none; }
+  .logo { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font-size: 14px; }
+  nav { display: flex; gap: 2px; margin-right: auto; }
+  nav a { padding: 7px 12px; border-radius: 8px; color: var(--muted); font-weight: 600; font-size: 14px; }
+  nav a:hover { background: var(--soft); color: var(--fg); text-decoration: none; }
+  nav a.on { color: var(--accent); background: var(--accent-soft); }
+  .top form { margin: 0; }
+  .who { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted); }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 12px; text-transform: uppercase; }
+
+  /* 페이지 머리 */
+  .head { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; margin: 28px 0 0; }
+  .head > div { margin-right: auto; }
+  .head p { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
+  /* 카드와 타일 */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); margin-top: 18px; }
+  .card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .card > header h2 { margin-right: auto; }
+  .card .body { padding: 20px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 18px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 14px 18px; }
+  .tile b { display: block; font-size: 24px; letter-spacing: -.02em; line-height: 1.2; }
+  .tile span { font-size: 13px; color: var(--muted); }
+  .tile.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .tile.warn b, .alert { color: var(--danger); font-weight: 600; }
+  .narrow { max-width: 480px; }
+
+  /* 알림 */
+  .msg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 18px; padding: 12px 16px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+  .msg.bad { background: var(--danger-soft); color: var(--danger); }
+  .msg.warn { background: var(--warn-soft); color: var(--warn); }
+  .msg span { margin-right: auto; }
+  .out { margin-top: 8px; }
+  .out summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600; }
+  pre { margin: 8px 0 0; padding: 14px 16px; border-radius: 12px; background: #11141a; color: #d6dae3; overflow: auto; max-height: 320px; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  pre.logs { max-height: 68vh; margin: 0; border-radius: 0 0 13px 13px; }
+
+  /* 배지와 막대 */
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--soft); color: var(--muted); white-space: nowrap; }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .badge.up { background: var(--ok-soft); color: var(--ok); }
+  .badge.dead { background: var(--warn-soft); color: var(--warn); }
+  .badge.plain::before { display: none; }
+  .badge.accent { background: var(--accent-soft); color: var(--accent); }
+  .bar { display: block; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--accent); }
+
+  /* 앱 목록 */
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .tools input[type=search] { width: 220px; padding: 7px 12px; }
+  .list { padding: 0 20px; }
+  .app { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 350px; gap: 8px 20px; align-items: center; padding: 16px 0; border-top: 1px solid var(--line); }
+  .app:first-child { border-top: 0; }
+  .app .name { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15.5px; }
+  .app .url { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app .meta { font-size: 13px; color: var(--muted); min-width: 0; }
+  .app .meta div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .acts form { margin: 0; }
+  .empty { padding: 44px 20px; text-align: center; color: var(--muted); }
+  .empty b { display: block; color: var(--fg); font-size: 16px; margin-bottom: 4px; }
+  .empty .btn { margin-top: 16px; }
+
+  /* 표 (모니터링, 사용자) */
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td form { display: inline; }
-  label { display: block; margin: 12px 0 4px; font-weight: 600; }
-  input[type=text], input[type=password], input[type=file], select, textarea { width: 100%; max-width: 520px; padding: 8px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-  button { padding: 8px 14px; font: inherit; color: inherit; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); margin-top: 16px; }
-  button.danger { color: var(--danger); }
-  .msg { padding: 10px 12px; background: var(--soft); border-left: 4px solid var(--accent); }
-  .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
-  pre { padding: 12px; background: var(--soft); overflow-x: auto; max-height: 360px; font-size: 13px; }
-  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 12px 0 0; max-width: 544px; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 12px 12px 8px; white-space: nowrap; }
+  td { padding: 14px 12px; border-top: 1px solid var(--line); vertical-align: middle; }
+  th:first-child, td:first-child { padding-left: 20px; }
+  th:last-child, td:last-child { padding-right: 20px; }
+  td.num { min-width: 96px; font-variant-numeric: tabular-nums; font-size: 13.5px; white-space: nowrap; }
+  .sm { font-size: 12.5px; }
+  .spark { display: block; width: 120px; height: 28px; margin-top: 4px; }
+  .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  td.right { text-align: right; white-space: nowrap; }
+  td form, td details { display: inline-block; vertical-align: middle; }
+
+  /* 입력 */
+  label, .label { display: block; font-weight: 600; font-size: 13.5px; margin: 0 0 6px; }
+  .field { margin-top: 18px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  .hint.bad { color: var(--danger); font-weight: 600; }
+  .hint.good { color: var(--ok); font-weight: 600; }
+  input[type=text], input[type=password], input[type=search], textarea {
+    width: 100%; padding: 10px 12px; font: inherit; color: inherit; background: var(--field);
+    border: 1px solid var(--line); border-radius: 10px; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  textarea { font: 13px/1.6 var(--mono); resize: vertical; }
+  input:focus, textarea:focus, .addr:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  ::placeholder { color: var(--muted); opacity: .7; }
+  .addr { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; background: var(--field); overflow: hidden; transition: border-color .15s, box-shadow .15s; }
+  .addr span { display: flex; align-items: center; padding: 0 12px; background: var(--soft); color: var(--muted); font: 13px var(--mono); white-space: nowrap; }
+  .addr input { border: 0; border-radius: 0; min-width: 90px; font-weight: 600; box-shadow: none !important; }
+  .row { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 14px; margin: 0; cursor: pointer; }
+
+  /* 단계 번호 */
+  .step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 14px; padding: 22px 20px; border-top: 1px solid var(--line); }
+  .step:first-child { border-top: 0; }
+  .step > i { width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 13px; }
+  .step h2 { line-height: 28px; margin-bottom: 12px; }
+
+  /* 배포 방식 선택 (라디오 + CSS) */
+  .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kinds input { position: absolute; opacity: 0; pointer-events: none; }
+  .kinds label { margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); cursor: pointer; transition: border-color .15s, background .15s; }
+  .kinds label b { display: block; font-size: 14px; }
+  .kinds label span { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .kinds label:hover { border-color: var(--accent); }
+  .kinds input:checked + label { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+  .kinds input:checked + label b { color: var(--accent); }
+  .kinds input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .panel { display: none; margin-top: 16px; }
+  form:has(#k-proxy:checked) .p-proxy, form:has(#k-git:checked) .p-git, form:has(#k-image:checked) .p-image, form:has(#k-upload:checked) .p-upload { display: block; }
+  form:has(#k-proxy:checked) .opt { display: none; } /* 외부 서비스에는 포트·환경변수 설정이 없다 */
+  .drop { display: block; margin: 0; padding: 26px 16px; text-align: center; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--field); cursor: pointer; font-weight: 400; transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 14.5px; }
+  .drop input { display: block; margin: 14px auto 0; max-width: 100%; font: inherit; font-size: 13px; color: var(--muted); }
+  .drop input::file-selector-button { margin-right: 10px; padding: 7px 12px; font: inherit; font-weight: 600; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; }
+
+  /* 버튼 */
+  button, .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 9px; cursor: pointer; white-space: nowrap; }
+  button:hover, .btn:hover { background: var(--soft); text-decoration: none; }
+  .primary { color: var(--accent-fg); background: var(--accent); border-color: var(--accent); }
+  .primary:hover { background: var(--accent); filter: brightness(1.08); }
+  .big { padding: 11px 22px; font-size: 15px; }
+  button:disabled { opacity: .65; cursor: progress; }
+  .danger { color: var(--danger); }
+  .ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .foot { padding: 18px 20px; border-top: 1px solid var(--line); background: var(--soft); border-radius: 0 0 13px 13px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+
+  /* 접히는 작은 폼 (비밀번호 재설정) */
+  details.pop { position: relative; }
+  details.pop > summary { list-style: none; }
+  details.pop > summary::-webkit-details-marker { display: none; }
+  details.pop > form { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; width: 260px; padding: 14px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
+  details.pop > form button { margin-top: 10px; }
+
+  /* 로그인 */
+  .login { max-width: 380px; margin: 12vh auto 0; padding: 0 20px; }
+  .login .brand { font-size: 20px; }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .kinds { grid-template-columns: repeat(2, 1fr); }
+    .row { grid-template-columns: 1fr; }
+    .addr { flex-wrap: wrap; }
+    .addr span:first-child { display: none; }
+    .addr span:last-child { flex: 1 1 100%; padding: 7px 12px; }
+    .tools input[type=search] { width: 100%; }
+    .step { grid-template-columns: minmax(0, 1fr); }
+    .step > i { display: none; }
+    nav { order: 3; width: 100%; margin: 0; overflow-x: auto; }
+    .who { margin-left: auto; }
+  }
 </style>
 </head>
 <body>
-{{if not .User}}
-  <h1>앱 콘솔</h1>
-  {{if .Msg}}<p class="msg">{{.Msg}}</p>{{end}}
-  <form method="post" action="/login">
-    <label for="user">아이디</label>
-    <input type="text" id="user" name="user" autocomplete="username" required autofocus>
-    <label for="password">비밀번호</label>
-    <input type="password" id="password" name="password" autocomplete="current-password" required>
-    <div><button class="primary">로그인</button></div>
-  </form>
+{{define "status"}}<span class="badge{{if .Dead}} dead{{else if .Up}} up{{end}}"{{if .Dead}} title="컨테이너는 떠 있지만 연결한 서비스가 답하지 않습니다"{{end}}>{{if .Dead}}응답 없음{{else if .Up}}실행 중{{else}}중지됨{{end}}</span>{{end}}
+{{define "onboard"}}{{if .Onboard}}
+  <details class="card">
+    <summary class="body" style="cursor: pointer; font-weight: 600">처음 쓰는 PC 설정하기</summary>
+    <div class="body" style="padding-top: 0">
+      <p class="hint" style="margin-top: 0">이 주소들이 열리지 않는 PC에서 한 번만 실행합니다. 동료에게 아래 명령을 그대로 전달하면 됩니다.</p>
+      <div class="field"><span class="label">macOS (터미널)</span><pre>curl -fsS {{.Onboard}}/macos | sudo bash</pre></div>
+      <div class="field"><span class="label">Linux (터미널)</span><pre>curl -fsS {{.Onboard}}/linux | sudo bash</pre></div>
+      <div class="field"><span class="label">Windows (관리자 PowerShell)</span><pre>irm {{.Onboard}}/windows | iex</pre></div>
+      <p class="hint">끝나면 브라우저를 완전히 껐다 켭니다.</p>
+      <div class="field"><span class="label">설정 되돌리기 (DNS 설정과 루트 인증서 제거)</span><pre>macOS    curl -fsS {{.Onboard}}/macos | sudo bash -s uninstall
+Linux    curl -fsS {{.Onboard}}/linux | sudo bash -s uninstall
+Windows  $Uninstall = $true; irm {{.Onboard}}/windows | iex</pre></div>
+    </div>
+  </details>
+{{end}}{{end}}
+{{if eq .View "portal"}}
+<div class="top"><div class="wrap">
+  <a class="brand" href="/"><span class="logo">▲</span> Self Hosting DNS App</a>
+  <nav></nav>
+  <a class="btn" href="/login">로그인</a>
+</div></div>
+<main class="wrap">
+  <div class="head"><div><h1>앱</h1><p>{{.Domain}} 에서 쓸 수 있는 앱입니다.</p></div></div>
+  <section class="card">
+    {{if .Apps}}
+    <div class="list">
+      {{range .Apps}}{{if ne .Name "console"}}
+      <div class="app" style="grid-template-columns: minmax(0, 1fr) auto">
+        <div>
+          <div class="name">{{.Name}} {{template "status" .}}</div>
+          <a class="url mono" href="{{.URL}}">{{.URL}}</a>
+        </div>
+        <div class="acts"><a class="btn" href="{{.URL}}">열기 ↗</a></div>
+      </div>
+      {{end}}{{end}}
+    </div>
+    {{else}}<div class="empty"><b>아직 배포된 앱이 없습니다</b></div>{{end}}
+  </section>
+  {{template "onboard" .}}
+</main>
+{{else if not .User}}
+<main class="login">
+  <div class="brand"><span class="logo">▲</span> Self Hosting DNS App</div>
+  <p class="hint">{{.Domain}}</p>
+  {{if .Msg}}<p class="msg bad">{{.Msg}}</p>{{end}}
+  <div class="card"><div class="body">
+    <form method="post" action="/login">
+      <label for="user">아이디</label>
+      <input type="text" id="user" name="user" autocomplete="username" required autofocus>
+      <div class="field">
+        <label for="password">비밀번호</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <div class="field"><button class="primary big">로그인</button></div>
+    </form>
+  </div></div>
+</main>
 {{else}}
-  <header>
-    <strong>앱 콘솔 · {{.Domain}}</strong>
-    <a href="/">앱</a>
-    {{if .Admin}}<a href="/users">사용자</a>{{end}}
-    <a href="/account">내 계정</a>
-    <form method="post" action="/logout"><button>로그아웃 ({{.User}})</button></form>
-  </header>
-  {{if .Msg}}<p class="msg">{{.Msg}}</p>{{end}}
-  {{if .Out}}<pre>{{.Out}}</pre>{{end}}
+<div class="top"><div class="wrap">
+  <a class="brand" href="/"><span class="logo">▲</span> Self Hosting DNS App</a>
+  <nav>
+    <a href="/" {{if or (eq .View "apps") (eq .View "new") (eq .View "logs")}}class="on"{{end}}>앱</a>
+    <a href="/monitor" {{if eq .View "monitor"}}class="on"{{end}}>모니터링</a>
+    {{if .Admin}}<a href="/users" {{if eq .View "users"}}class="on"{{end}}>사용자</a>{{end}}
+    <a href="/account" {{if eq .View "account"}}class="on"{{end}}>내 계정</a>
+  </nav>
+  <div class="who"><span class="avatar">{{slice .User 0 1}}</span>{{.User}}</div>
+  <form method="post" action="/logout"><button class="ghost">로그아웃</button></form>
+</div></div>
+
+<main class="wrap">
+  {{if and .Initial (ne .View "account")}}<p class="msg warn"><span>자동으로 만들어진 초기 비밀번호를 쓰고 있습니다.</span><a class="btn" href="/account">비밀번호 바꾸기</a></p>{{end}}
+  {{if .Msg}}<p class="msg{{if .Bad}} bad{{end}}"><span>{{.Msg}}</span>{{if .Open}}<a class="btn" href="{{.Open}}" target="_blank" rel="noopener">앱 열기 ↗</a>{{end}}</p>{{end}}
+  {{if .Out}}<details class="out" {{if .Bad}}open{{end}}><summary>배포 로그 보기</summary><pre>{{.Out}}</pre></details>{{end}}
 
   {{if eq .View "apps"}}
-    <h2>배포된 앱</h2>
+  <div class="head">
+    <div><h1>앱</h1><p>{{.Domain}} 에 올라와 있는 앱입니다.</p></div>
+    <a class="btn primary big" href="/new">＋ 새 앱 배포</a>
+  </div>
+  <div class="tiles">
+    <div class="tile"><b>{{len .Apps}}</b><span>전체</span></div>
+    <div class="tile"><b>{{.UpCount}}</b><span>실행 중</span></div>
+    <div class="tile"><b>{{.DownCount}}</b><span>중지됨</span></div>
+  </div>
+  <section class="card">
+    <header>
+      <h2>배포된 앱</h2>
+      <div class="tools">
+        <label class="check"><input type="checkbox" id="mine"> 내 앱만</label>
+        <input type="search" id="q" placeholder="이름으로 찾기" aria-label="이름으로 찾기">
+      </div>
+    </header>
     {{if .Apps}}
+    <div class="list" id="list">
+      {{range .Apps}}
+      <div class="app" data-name="{{.Name}}" data-mine="{{if .Mine}}1{{end}}">
+        <div>
+          <div class="name">{{.Name}} {{template "status" .}}</div>
+          <a class="url mono" href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a>
+        </div>
+        <div class="meta">
+          <div>{{if .Owner}}소유자 {{.Owner}}{{else}}시스템{{end}} · {{.Status}}</div>
+          <div class="mono" title="{{.Image}}">{{if .Ext}}→ {{end}}{{.Image}}</div>
+        </div>
+        <div class="acts">
+          <a class="btn" href="{{.URL}}" target="_blank" rel="noopener">열기 ↗</a>
+          {{if .Mine}}
+          <a class="btn" href="/apps/{{.Name}}/logs">로그</a>
+          <a class="btn" href="/apps/{{.Name}}/edit">수정</a>
+          <form method="post" action="/apps/{{.Name}}/restart" onsubmit="return confirm('{{.Name}} 앱을 재시작할까요? 잠깐 접속이 끊깁니다.')"><button>재시작</button></form>
+          <form method="post" action="/apps/{{.Name}}/remove" onsubmit="return confirm('{{.Name}} 앱을 삭제할까요? 되돌릴 수 없습니다.')"><button class="danger">삭제</button></form>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+      <p class="empty" id="none" hidden>조건에 맞는 앱이 없습니다.</p>
+    </div>
+    {{else}}
+    <div class="empty"><b>아직 배포된 앱이 없습니다</b>첫 앱을 올리면 여기에 주소와 상태가 나타납니다.<br><a class="btn primary" href="/new">＋ 새 앱 배포</a></div>
+    {{end}}
+  </section>
+  {{template "onboard" .}}
+  {{if .Admin}}
+  <details class="card">
+    <summary class="body" style="cursor: pointer; font-weight: 600">서버에서 전체 제거하기</summary>
+    <div class="body" style="padding-top: 0">
+      <p class="hint bad" style="margin-top: 0">모든 앱, 계정, 발급된 인증서가 지워지고 되돌릴 수 없습니다. 서버에 ssh로 접속해 실행합니다.</p>
+      <pre>cd {{.Dir}}
+for a in apps/*/; do sudo ./app remove "$(basename "$a")"; done   # 배포한 앱 모두 삭제
+sudo docker compose down -v                                       # DNS, 프록시, CA, 콘솔 중지와 데이터 삭제
+cd .. && sudo rm -rf {{.Dir}}                                     # 설정과 CA 파일 삭제</pre>
+      <p class="hint">그다음 각 PC에서 위 "처음 쓰는 PC 설정하기"의 되돌리기 명령을 실행합니다. 서버를 먼저 지웠다면 PC에서는 받아 둔 파일로 <span class="mono">bash install-macos.sh uninstall</span> 을 실행합니다.</p>
+    </div>
+  </details>
+  {{end}}
+  <script>
+    (function () {
+      var q = document.getElementById('q'), mine = document.getElementById('mine'), none = document.getElementById('none');
+      if (!none) return;
+      function apply() {
+        var text = q.value.trim().toLowerCase(), shown = 0;
+        document.querySelectorAll('.app').forEach(function (row) {
+          var ok = row.dataset.name.indexOf(text) >= 0 && (!mine.checked || row.dataset.mine);
+          row.hidden = !ok; if (ok) shown++;
+        });
+        none.hidden = shown > 0;
+      }
+      q.addEventListener('input', apply); mine.addEventListener('change', apply);
+    })();
+  </script>
+  {{end}}
+
+  {{if eq .View "new"}}
+  <div class="head">
+    <div><h1>{{if .Edit}}{{.F.name}} 수정{{else}}새 앱 배포{{end}}</h1><p>{{if .Edit}}값을 바꾸고 배포하면 새 설정으로 교체됩니다. 그대로 배포하면 최신 소스로 다시 배포합니다.{{else}}주소를 정하고 무엇을 연결할지 고르면 HTTPS 주소가 만들어집니다.{{end}}</p></div>
+    <a class="btn" href="/">← 앱 목록</a>
+  </div>
+  <form method="post" action="/deploy" enctype="multipart/form-data" id="deploy" class="card"
+        data-mine="{{range .Apps}}{{if .Mine}}{{.Name}} {{end}}{{end}}" data-taken="{{range .Apps}}{{if not .Mine}}{{.Name}} {{end}}{{end}}">
+    <div class="step">
+      <i>1</i>
+      <div>
+        <h2><label for="name" style="font-size: inherit; margin: 0">주소 정하기</label></h2>
+        <div class="addr">
+          <span>https://</span>
+          <input type="text" id="name" name="name" value="{{.F.name}}" required pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" maxlength="63" placeholder="my-app" autocomplete="off" spellcheck="false" {{if .Edit}}readonly{{else}}autofocus{{end}} aria-describedby="name-hint">
+          <span>.{{.Domain}}</span>
+        </div>
+        <p class="hint" id="name-hint" data-default="소문자, 숫자, 하이픈만 쓸 수 있습니다.">소문자, 숫자, 하이픈만 쓸 수 있습니다.</p>
+      </div>
+    </div>
+
+    <div class="step">
+      <i>2</i>
+      <div>
+        <h2 id="kind-label">무엇을 연결할까요?</h2>
+        <div class="kinds" role="radiogroup" aria-labelledby="kind-label">
+          <input type="radio" name="kind" id="k-proxy" value="proxy" {{if or (eq .F.kind "proxy") (not .F.kind)}}checked{{end}}>
+          <label for="k-proxy"><b>실행 중인 서비스</b><span>이미 떠 있는 IP:포트</span></label>
+          <input type="radio" name="kind" id="k-git" value="git" {{if eq .F.kind "git"}}checked{{end}}>
+          <label for="k-git"><b>Git 저장소</b><span>받아서 빌드</span></label>
+          <input type="radio" name="kind" id="k-image" value="image" {{if eq .F.kind "image"}}checked{{end}}>
+          <label for="k-image"><b>컨테이너 이미지</b><span>만들어 둔 이미지</span></label>
+          <input type="radio" name="kind" id="k-upload" value="upload" {{if eq .F.kind "upload"}}checked{{end}}>
+          <label for="k-upload"><b>압축파일 올리기</b><span>소스를 올려 빌드</span></label>
+        </div>
+
+        <div class="panel p-proxy">
+          <label for="target">서비스 위치</label>
+          <input type="text" id="target" name="target" value="{{.F.target}}" placeholder="10.0.0.21:8080 또는 localhost:3000" spellcheck="false">
+          <p class="hint">이미 떠 있는 서비스에 주소와 HTTPS만 붙입니다. 다른 서버는 <b>IP:포트</b>, 이 서버에서 도는 서비스는 <b>localhost:포트</b>로 넣습니다.</p>
+        </div>
+        <div class="panel p-git">
+          <div class="row">
+            <div><label for="git">저장소 주소</label><input type="text" id="git" name="git" value="{{.F.git}}" placeholder="https://git.example.com/team/app.git" spellcheck="false"></div>
+            <div><label for="branch">브랜치</label><input type="text" id="branch" name="branch" value="{{.F.branch}}" placeholder="기본 브랜치" spellcheck="false"></div>
+          </div>
+          <p class="hint">저장소 최상위에 Dockerfile이 있어야 합니다. 서버가 받아서 빌드합니다.</p>
+        </div>
+        <div class="panel p-image">
+          <label for="image">이미지</label>
+          <input type="text" id="image" name="image" value="{{.F.image}}" placeholder="registry.example.com/team/app:1.0" spellcheck="false">
+          <p class="hint">서버가 받을 수 있는 레지스트리의 이미지여야 합니다.</p>
+        </div>
+        <div class="panel p-upload">
+          <label class="drop" id="drop">
+            <strong>소스 압축파일을 끌어다 놓거나 눌러서 고르세요</strong>
+            <span class="hint">zip · tar · tar.gz, 512MB까지. 최상위에 Dockerfile이 있어야 합니다.</span>
+            <input type="file" name="file" id="file" accept=".zip,.tar,.tgz,.gz">
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="step opt">
+      <i>3</i>
+      <div>
+        <h2>설정 <span class="muted" style="font-weight: 400; font-size: 13px">선택</span></h2>
+        <div class="row" style="grid-template-columns: 1fr 2fr">
+          <div>
+            <label for="port">앱이 듣는 포트</label>
+            <input type="text" id="port" name="port" value="{{.F.port}}" inputmode="numeric" pattern="[0-9]*" placeholder="8080">
+            <p class="hint">포트를 하나만 노출하는 이미지는 비워도 됩니다.</p>
+          </div>
+          <div>
+            <label for="env">환경변수</label>
+            <textarea id="env" name="env" rows="4" placeholder="KEY=값&#10;한 줄에 하나씩" spellcheck="false">{{.F.env}}</textarea>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="foot actions">
+      <button class="primary big" id="go">배포하기</button>
+      <a class="btn ghost" href="/">취소</a>
+      <span class="hint" id="wait" hidden>빌드하고 있습니다. 몇 분 걸릴 수 있으니 창을 닫지 마세요.</span>
+    </div>
+    <pre id="prog" hidden aria-live="polite" style="margin: 0; border-radius: 0 0 13px 13px"></pre>
+  </form>
+  <script>
+    // 스크립트 없이도 배포는 된다. 여기서는 이름 확인, 파일 끌어다 놓기, "배포 중" 표시만 더한다.
+    (function () {
+      var form = document.getElementById('deploy'), name = document.getElementById('name'), hint = document.getElementById('name-hint');
+      var mine = form.dataset.mine.split(' '), taken = form.dataset.taken.split(' ');
+      function check() {
+        var v = name.value.trim(), msg = hint.dataset.default, cls = 'hint';
+        name.setCustomValidity('');
+        if (v && taken.indexOf(v) >= 0) { msg = '이미 쓰는 이름입니다. 다른 이름을 고르세요.'; cls = 'hint bad'; name.setCustomValidity(msg); }
+        else if (v && mine.indexOf(v) >= 0) { msg = '내 앱입니다. 배포하면 새 버전으로 교체됩니다.'; cls = 'hint good'; }
+        else if (v && name.validity.valid) { msg = '쓸 수 있는 이름입니다.'; cls = 'hint good'; }
+        hint.textContent = msg; hint.className = cls;
+      }
+      name.addEventListener('input', check); check();
+
+      var drop = document.getElementById('drop'), file = document.getElementById('file');
+      ['dragenter', 'dragover'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add('over'); }); });
+      ['dragleave', 'drop'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove('over'); }); });
+      drop.addEventListener('drop', function (ev) { if (ev.dataTransfer.files.length) file.files = ev.dataTransfer.files; });
+
+      // 응답을 기다리는 동안 진행 중인 출력을 보여 주려고 fetch로 보낸다. 결과 화면은 받은 HTML로 바꾼다.
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var b = document.getElementById('go'), prog = document.getElementById('prog'), wait = document.getElementById('wait');
+        b.disabled = true; b.innerHTML = '<span class="spin"></span> 배포 중…'; wait.hidden = false;
+        var timer = setInterval(function () {
+          fetch('/progress/' + encodeURIComponent(name.value.trim())).then(function (r) { return r.text(); }).then(function (t) {
+            if (t) { prog.hidden = false; prog.textContent = t; prog.scrollTop = prog.scrollHeight; }
+          }).catch(function () {});
+        }, 1500);
+        fetch(form.action, { method: 'POST', body: new FormData(form) }).then(function (r) { return r.text(); }).then(function (html) {
+          clearInterval(timer); document.open(); document.write(html); document.close();
+        }).catch(function () {
+          clearInterval(timer); b.disabled = false; b.textContent = '배포하기';
+          wait.textContent = '서버와 연결이 끊겼습니다. 앱 목록에서 배포됐는지 확인하세요.';
+        });
+      });
+    })();
+  </script>
+  {{end}}
+
+  {{if eq .View "monitor"}}
+  <div class="head">
+    <div><h1>모니터링</h1><p>10초마다 새로 고칩니다. 마지막 갱신 {{.Now}}</p></div>
+    <a class="btn" href="/monitor">지금 새로고침</a>
+  </div>
+  <div class="tiles">
+    <div class="tile"><b>{{.UpCount}} <span>/ {{len .Apps}}</span></b><span>실행 중인 앱</span></div>
+    <div class="tile"><b>{{.RPM}}</b><span>분당 요청 (전체)</span></div>
+    <div class="tile"><b>{{.CPU}}</b><span>CPU 합계 (코어 1개 = 100%)</span></div>
+    <div class="tile"><b>{{.Mem}}</b><span>앱 메모리 합계</span></div>
+  </div>
+  {{with .Host}}
+  <div class="tiles">
+    {{if .Disk}}<div class="tile{{if .DiskWarn}} warn{{end}}"><b>{{.Disk}}</b><span>서버 디스크 여유 ({{.DiskPct}} 사용)</span></div>{{end}}
+    {{if .Mem}}<div class="tile{{if .MemWarn}} warn{{end}}"><b>{{.Mem}}</b><span>서버 메모리 사용</span></div>{{end}}
+    {{if .Load}}<div class="tile{{if .LoadWarn}} warn{{end}}"><b>{{.Load}}</b><span>서버 부하 (코어 {{.Cores}}개, 넘으면 과부하)</span></div>{{end}}
+  </div>
+  {{end}}
+  <section class="card">
     <div class="scroll"><table>
-      <tr><th>이름</th><th>주소</th><th>상태</th><th>소유자</th><th>이미지</th><th></th></tr>
+      <tr><th>앱</th><th>상태</th><th>분당 요청 (최근 10분)</th><th>누적 요청</th><th>응답</th><th>CPU</th><th>메모리</th><th>인증서</th><th></th></tr>
       {{range .Apps}}
       <tr>
-        <td>{{.Name}}</td>
-        <td><a href="{{.URL}}" target="_blank" rel="noopener">{{.URL}}</a></td>
-        <td>{{.Status}}</td>
-        <td>{{if .Owner}}{{.Owner}}{{else}}-{{end}}</td>
-        <td>{{.Image}}</td>
-        <td>{{if and .Mine .Owner}}
-          <a href="/apps/{{.Name}}/logs" target="_blank">로그</a>
-          <form method="post" action="/apps/{{.Name}}/remove" onsubmit="return confirm('{{.Name}} 앱을 삭제할까요?')"><button class="danger">삭제</button></form>
-        {{end}}</td>
+        <td><b>{{.Name}}</b><div class="muted" style="font-size: 12.5px">{{if .Owner}}{{.Owner}}{{else}}시스템{{end}}</div></td>
+        <td>{{template "status" .}}<div class="muted" style="font-size: 12.5px; margin-top: 3px">{{.Status}}</div>{{if and .Restarts (ne .Restarts "0")}}<div class="alert sm">죽어서 다시 뜬 횟수 {{.Restarts}}</div>{{end}}</td>
+        {{if .T}}
+        <td class="num"><b>{{printf "%.0f" .T.RPM}}</b> <span class="muted">/분</span>
+          <svg class="spark" viewBox="0 0 120 28" preserveAspectRatio="none" role="img" aria-label="최근 10분 분당 요청 추이"><polyline points="{{.T.Spark}}"/></svg></td>
+        <td class="num">{{printf "%.0f" .T.Req}}<div class="muted sm">오류 {{printf "%.0f" .T.Err5}} · 4xx {{printf "%.0f" .T.Err4}}</div><div class="sm {{if .T.ErrHigh}}alert{{else}}muted{{end}}">최근 5분 오류율 {{.T.ErrRate}}</div></td>
+        <td class="num">{{.T.AvgMs}}<div class="muted sm">{{.T.Size}} 전송</div></td>
+        {{else}}<td class="num muted">-</td><td class="num muted">-</td><td class="num muted">-</td>{{end}}
+        <td class="num">{{if .CPU}}{{.CPU}}<span class="bar"><i style="width: {{.CPUPct}}%"></i></span>{{else}}<span class="muted">-</span>{{end}}</td>
+        <td class="num">{{if .Mem}}{{.Mem}}<span class="bar"><i style="width: {{.MemPct}}%"></i></span>{{else}}<span class="muted">-</span>{{end}}</td>
+        <td class="num{{if .CertWarn}} alert{{end}}">{{if .Cert}}{{.Cert}}{{else}}<span class="muted">-</span>{{end}}</td>
+        <td class="right">{{if .Mine}}<a class="btn" href="/apps/{{.Name}}/logs">로그</a>{{end}}</td>
       </tr>
       {{end}}
     </table></div>
-    {{else}}<p>배포된 앱이 없습니다.</p>{{end}}
+  </section>
+  <p class="hint">오류는 서버 오류(5xx)입니다. 인증서는 자동으로 갱신되며, 14일 안쪽으로 남았는데 갱신되지 않으면 빨갛게 표시합니다. 요청 수, 오류, 응답 시간, 전송량은 프록시가 시작된 뒤의 누적값입니다. 분당 요청 추이는 최근 10분만 보관하고 콘솔을 재시작하면 지워집니다.</p>
+  {{end}}
 
-    <h2>앱 배포</h2>
-    <form method="post" action="/deploy" enctype="multipart/form-data">
-      <label for="name">이름</label>
-      <input type="text" id="name" name="name" required pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" maxlength="63">
-      <p class="hint">주소는 https://이름.{{.Domain}} 이 됩니다. 내 앱의 이름을 다시 쓰면 새 버전으로 교체됩니다.</p>
-
-      <label for="kind">배포 방식</label>
-      <select id="kind" name="kind">
-        <option value="upload">소스 압축파일 올리기</option>
-        <option value="git">Git 저장소 주소</option>
-        <option value="image">컨테이너 이미지</option>
-      </select>
-      <p class="hint">고른 방식의 칸만 채우면 됩니다. 소스에는 최상위에 Dockerfile이 있어야 합니다.</p>
-
-      <fieldset><legend>소스 압축파일</legend>
-        <input type="file" name="file" accept=".zip,.tar,.tgz,.gz" aria-label="소스 압축파일">
-        <p class="hint">zip, tar, tar.gz (512MB까지)</p>
-      </fieldset>
-      <fieldset><legend>Git 저장소</legend>
-        <label for="git">주소</label>
-        <input type="text" id="git" name="git" placeholder="https://git.example.com/team/app.git">
-        <label for="branch">브랜치 (비우면 기본 브랜치)</label>
-        <input type="text" id="branch" name="branch">
-      </fieldset>
-      <fieldset><legend>컨테이너 이미지</legend>
-        <input type="text" name="image" placeholder="registry.example.com/team/app:1.0" aria-label="컨테이너 이미지">
-      </fieldset>
-
-      <label for="port">앱이 듣는 포트</label>
-      <input type="text" id="port" name="port" inputmode="numeric" pattern="[0-9]*" placeholder="예: 8080">
-      <p class="hint">이미지가 포트를 하나만 노출하면 비워도 됩니다.</p>
-
-      <label for="env">환경변수</label>
-      <textarea id="env" name="env" rows="3" placeholder="KEY=값 (한 줄에 하나)"></textarea>
-
-      <div><button class="primary">배포</button></div>
-      <p class="hint">빌드가 끝날 때까지 페이지가 기다립니다. 몇 분 걸릴 수 있습니다.</p>
-    </form>
+  {{if eq .View "logs"}}
+  <div class="head">
+    <div><h1>{{.App}} 로그</h1><p>최근 100줄입니다.</p></div>
+    <a class="btn" href="/apps/{{.App}}/logs">새로고침</a>
+    <a class="btn" href="/">← 앱 목록</a>
+  </div>
+  <section class="card"><pre class="logs" id="logs" tabindex="0">{{if .Logs}}{{.Logs}}{{else}}아직 로그가 없습니다.{{end}}</pre></section>
+  <script>var l = document.getElementById('logs'); l.scrollTop = l.scrollHeight;</script>
   {{end}}
 
   {{if eq .View "users"}}
-    <h2>사용자</h2>
-    <div class="scroll"><table>
+  <div class="head"><div><h1>사용자</h1><p>콘솔에 로그인할 수 있는 계정입니다. 계정이 있으면 이 서버에 앱을 띄울 수 있습니다.</p></div></div>
+  <section class="card">
+    <div class="scroll" style="overflow: visible"><table>
       <tr><th>아이디</th><th>권한</th><th></th></tr>
       {{range .Users}}
       <tr>
-        <td>{{.Name}}</td>
-        <td>{{if .Admin}}관리자{{else}}개발자{{end}}</td>
-        <td>{{if ne .Name $.User}}<form method="post" action="/users/{{.Name}}/delete" onsubmit="return confirm('{{.Name}} 계정을 삭제할까요?')"><button class="danger">삭제</button></form>{{end}}</td>
+        <td><b>{{.Name}}</b>{{if eq .Name $.User}} <span class="muted">(나)</span>{{end}}</td>
+        <td><span class="badge plain{{if .Admin}} accent{{end}}">{{if .Admin}}관리자{{else}}개발자{{end}}</span></td>
+        <td class="right">
+          {{if ne .Name $.User}}
+          <details class="pop">
+            <summary class="btn">비밀번호 재설정</summary>
+            <form method="post" action="/users/{{.Name}}/password">
+              <label for="pw-{{.Name}}">{{.Name}} 의 새 비밀번호</label>
+              <input type="password" id="pw-{{.Name}}" name="password" autocomplete="new-password" required minlength="8" placeholder="8자 이상">
+              <button class="primary">바꾸기</button>
+            </form>
+          </details>
+          <form method="post" action="/users/{{.Name}}/delete" onsubmit="return confirm('{{.Name}} 계정을 삭제할까요?')"><button class="danger">삭제</button></form>
+          {{else}}<a class="btn" href="/account">내 비밀번호 변경</a>{{end}}
+        </td>
       </tr>
       {{end}}
     </table></div>
-    <h2>사용자 추가</h2>
-    <form method="post" action="/users">
-      <label for="nuser">아이디</label>
-      <input type="text" id="nuser" name="user" required>
-      <label for="npw">비밀번호 (8자 이상)</label>
-      <input type="password" id="npw" name="password" autocomplete="new-password" required minlength="8">
-      <label><input type="checkbox" name="admin" value="1"> 관리자 권한</label>
-      <div><button class="primary">추가</button></div>
-    </form>
+  </section>
+  <section class="card narrow">
+    <header><h2>사용자 추가</h2></header>
+    <div class="body">
+      <form method="post" action="/users">
+        <label for="nuser">아이디</label>
+        <input type="text" id="nuser" name="user" required autocomplete="off" spellcheck="false" pattern="[a-z0-9._\-]{1,32}">
+        <p class="hint">소문자, 숫자, 점, 밑줄, 하이픈</p>
+        <div class="field">
+          <label for="npw">비밀번호</label>
+          <input type="password" id="npw" name="password" autocomplete="new-password" required minlength="8">
+          <p class="hint">8자 이상. 본인에게 전달하고 로그인 후 바꾸게 하세요.</p>
+        </div>
+        <div class="field"><label class="check"><input type="checkbox" name="admin" value="1"> 관리자 권한 주기</label></div>
+        <div class="field"><button class="primary big">추가</button></div>
+      </form>
+    </div>
+  </section>
   {{end}}
 
   {{if eq .View "account"}}
-    <h2>비밀번호 변경</h2>
-    <form method="post" action="/account">
-      <label for="cur">현재 비밀번호</label>
-      <input type="password" id="cur" name="current" autocomplete="current-password" required>
-      <label for="new">새 비밀번호 (8자 이상)</label>
-      <input type="password" id="new" name="new" autocomplete="new-password" required minlength="8">
-      <div><button class="primary">변경</button></div>
-    </form>
+  <div class="head"><div><h1>내 계정</h1><p>{{.User}} · {{if .Admin}}관리자{{else}}개발자{{end}}</p></div></div>
+  {{if .Initial}}<p class="msg warn"><span>자동으로 만들어진 초기 비밀번호를 쓰고 있습니다. 아래에서 바꿔 주세요.</span></p>{{end}}
+  <section class="card narrow">
+    <header><h2>비밀번호 변경</h2></header>
+    <div class="body">
+      <form method="post" action="/account">
+        <label for="cur">현재 비밀번호</label>
+        <input type="password" id="cur" name="current" autocomplete="current-password" required>
+        <div class="field">
+          <label for="new">새 비밀번호</label>
+          <input type="password" id="new" name="new" autocomplete="new-password" required minlength="8">
+          <p class="hint">8자 이상</p>
+        </div>
+        <div class="field">
+          <label for="confirm">새 비밀번호 확인</label>
+          <input type="password" id="confirm" name="confirm" autocomplete="new-password" required minlength="8">
+        </div>
+        <div class="field"><button class="primary big">변경</button></div>
+      </form>
+    </div>
+  </section>
   {{end}}
+</main>
 {{end}}
 </body>
 </html>

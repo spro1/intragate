@@ -263,12 +263,13 @@ if [ -n "$pc_dns1$root_ca" ]; then
     printf "\$RootCa = @'\n%s\n'@\n" "$root_ca"
     cat onboarding/windows.ps1
   } > out/onboarding/install-windows.ps1
+  cp -R out/onboarding $D/ # 콘솔이 http://<엣지 IP>/onboard/<os> 로 내려 준다.
 fi
 
 finished=1
 printf '\n완료: %s (DNS: %s, 인증서: %s)\n\n' "$DOMAIN" "$DNS_MODE" "$TLS_MODE"
 echo "  out/deploy/      서버에 복사 (README의 \"배포\" 참고)"
 echo "                   띄운 뒤 콘솔: https://console.$DOMAIN"
-[ ! -d out/onboarding ] || echo "  out/onboarding/  사용자 PC에서 실행"
+[ ! -d out/onboarding ] || echo "  out/onboarding/  사용자 PC에서 실행. 서버를 띄운 뒤에는: curl -fsS http://$EDGE_IP/onboard/macos | sudo bash"
 [ ! -d out/offline ] || echo "  out/offline/     루트 키. 암호화 USB로 옮긴 뒤 이 PC에서 지우세요."
 [ -d out/onboarding ] || echo "  PC 온보딩이 필요 없습니다(외부 DNS + 공인 인증서)."

@@ -1,6 +1,50 @@
-# 사설 CA + 자체 DNS 스택
+# Self Hosting DNS App
 
-팀이 운영하는 DNS(CoreDNS), 사내 ACME 서버(step-ca), 엣지 프록시(Traefik)로 앱별 도메인과 TLS를 제공한다. 배경과 판단 근거는 [private-ca-self-managed-dns.md](private-ca-self-managed-dns.md)에 있다.
+서버 한 대로 사내 앱에 `https://<이름>.<도메인>` 주소를 붙여 주는 스택이다. 회사 DNS나 공인 인증서 없이, 직접 운영하는 DNS와 사설 CA로 앱별 도메인과 HTTPS를 제공한다.
+
+- **개발자**는 웹 콘솔이나 명령 한 줄로 앱을 올린다. 이미지, Git 저장소, 압축파일, 이미 떠 있는 `IP:포트` 중 하나를 넣으면 주소와 인증서가 자동으로 붙는다.
+- **사용자**는 PC에서 명령 한 줄을 한 번 실행하면 모든 앱 주소를 경고 없이 연다.
+- **운영자**는 스크립트 하나로 도메인, CA, 배포 파일, PC 설정 스크립트를 만든다.
+
+```mermaid
+flowchart LR
+  pc[사용자 PC] -- "① 이름 질의" --> dns[CoreDNS<br>와일드카드 존]
+  pc -- "② https" --> edge[Traefik<br>엣지 프록시]
+  ca[step-ca<br>사설 ACME] -- 앱별 인증서 --> edge
+  edge --> a[컨테이너 앱]
+  edge --> b[다른 서버·VM의 서비스]
+  console[웹 콘솔 / app 명령] -. 배포 .-> a
+```
+
+| 구성 요소 | 역할 |
+|---|---|
+| CoreDNS | `*.<도메인>`을 모두 엣지 IP로 답한다. 앱이 늘어도 DNS 작업이 없다 |
+| step-ca | 도메인으로 제한된 사설 CA. 앱별 인증서를 ACME로 자동 발급·갱신한다 |
+| Traefik | 이름으로 앱을 찾아 넘기고 HTTPS를 처리한다 |
+| 웹 콘솔 | 배포, 수정, 로그, 모니터링, 계정 관리. `https://console.<도메인>` |
+| `app` 명령 | 콘솔과 같은 일을 하는 명령줄 도구. ssh와 에이전트에서 쓴다 |
+
+DNS와 인증서는 바꿔 끼울 수 있다. 이미 있는 DNS, 기존 ACME 서버, 직접 가진 와일드카드 인증서도 쓸 수 있다.
+
+## 빠른 시작
+
+```sh
+./setup.sh                                    # 1. 도메인과 IP를 넣고 out/ 생성 (운영자 PC)
+scp -r out/deploy <서버>:/opt/deploy           # 2. 서버에 복사
+ssh <서버> 'cd /opt/deploy && sudo chown -R 1000:1000 step && sudo docker compose up -d --build'
+curl -fsS http://<서버 IP>/onboard/macos | sudo bash   # 3. 각 PC에서 한 번
+```
+
+그다음 `https://console.<도메인>`을 열어 앱을 올린다. 필요한 것은 운영자 PC의 `openssl`과 서버의 docker(compose 포함)뿐이다.
+
+## 목차
+
+0. [로컬에서 먼저 확인](#0-로컬에서-먼저-확인)
+1. [설정과 생성](#1-설정과-생성-운영자-pc-1회)
+2. [배포](#2-배포)
+3. [앱 올리기](#3-앱-올리기): [웹 콘솔](#웹-콘솔), [명령줄](#명령줄), [에이전트](#에이전트에게-맡기기), [직접 compose](#직접-compose를-쓸-때)
+4. [PC 온보딩](#4-pc-온보딩)
+5. [로드맵](#5-로드맵)
 
 ## 0. 로컬에서 먼저 확인
 
@@ -10,12 +54,14 @@ TLS_MODE=wildcard ./test-local.sh   # 와일드카드 인증서 방식으로 확
 ./test-local.sh down                # 정리
 ```
 
-docker 또는 podman에서 전체 스택을 띄우고 두 가지를 확인한다. 호스트 포트를 열지 않고 PC의 DNS와 신뢰 저장소도 건드리지 않는다.
+docker 또는 podman에서 전체 스택을 띄우고 아래를 확인한다. 호스트 포트를 열지 않고 PC의 DNS와 신뢰 저장소도 건드리지 않는다.
 
 - PC 역할 컨테이너가 우리 DNS만 쓰고 루트 CA만 믿는 상태로 `https://whoami.<도메인>`에 접속한다.
 - 앱 역할 컨테이너가 `app.yml` 설정만으로 다른 앱을 HTTPS로 호출한다.
 - `app` 명령으로 앱을 배포하고, 중복 이름 거부와 삭제를 확인한다.
-- 웹 콘솔에 로그인해 이미지와 zip으로 배포하고, 다른 사용자가 남의 앱을 건드리지 못하는지 확인한다.
+- 웹 콘솔에서 포털, 온보딩 스크립트 내려받기, 배포 3종, 수정, 모니터링, 권한 분리를 확인한다.
+
+끝나면 브라우저로 직접 열어 보는 방법을 출력한다.
 
 ## 1. 설정과 생성 (운영자 PC, 1회)
 
@@ -37,7 +83,7 @@ docker 또는 podman에서 전체 스택을 띄우고 두 가지를 확인한다
 
 | 폴더 | 내용 | 가는 곳 |
 |---|---|---|
-| `out/deploy/` | `.env`, compose 파일, `app.yml`, `app`, 콘솔 소스, CA와 인증서 | 서버 |
+| `out/deploy/` | `.env`, compose 파일, `app.yml`, `app`, 콘솔 소스, CA와 인증서, 온보딩 스크립트 | 서버 |
 | `out/onboarding/` | OS별 설치 스크립트 | 사용자 PC |
 | `out/offline/` | 루트 키 (`step-ca` 방식만) | 암호화 USB로 옮긴 뒤 삭제 |
 
@@ -67,6 +113,13 @@ curl --cacert ca/root_ca.crt https://whoami.<도메인> --resolve whoami.<도메
 
 공인 ACME에서 연락처가 필요하면 `.env`에 `ACME_EMAIL=`을 추가한다.
 
+전체를 제거할 때는 앱을 먼저 지우고 스택을 내린다. 같은 명령이 콘솔의 "서버에서 전체 제거하기"(관리자)에 나온다. PC 쪽은 4장의 되돌리기 명령으로 지운다.
+
+```sh
+for a in apps/*/; do sudo ./app remove "$(basename "$a")"; done
+sudo docker compose down -v
+```
+
 ## 3. 앱 올리기
 
 ### 웹 콘솔
@@ -79,23 +132,45 @@ docker compose logs console | grep 비밀번호      # 아이디는 admin
 
 | 누가 | 할 수 있는 일 |
 |---|---|
-| 관리자 | 사용자 추가·삭제, 모든 앱의 교체·삭제·로그 보기 |
-| 개발자 | 앱 배포, 자기 앱의 교체·삭제·로그 보기. 다른 사람의 앱은 목록만 보인다 |
+| 로그인하지 않은 사람 | 앱 이름과 주소 목록 보기. `https://console.<도메인>` 하나만 알려 주면 된다 |
+| 관리자 | 사용자 추가·삭제·비밀번호 재설정, 모든 앱(명령줄로 올린 것 포함)의 수정·재시작·삭제·로그 보기 |
+| 개발자 | 앱 배포, 자기 앱의 수정·재시작·삭제·로그 보기, 자기 비밀번호 변경. 다른 사람의 앱은 목록만 보인다 |
 
-배포는 이름을 정하고 세 가지 중 하나를 넣는다: 소스 압축파일(zip, tar, tar.gz), Git 저장소 주소(http/https), 컨테이너 이미지. 소스에는 최상위에 Dockerfile이 있어야 한다. 주소는 `https://<이름>.<도메인>`이 되고, 이미 쓰는 이름은 거부된다. 내 앱의 이름을 다시 쓰면 새 버전으로 교체된다.
+| 화면 | 내용 |
+|---|---|
+| 앱 | 배포된 앱의 주소와 상태, 이름 검색, 열기·로그·수정·재시작·삭제. 컨테이너는 떠 있지만 서비스가 답하지 않으면(502, 504) "응답 없음"으로 표시한다 |
+| 새 앱 배포 | 주소를 정하고 연결할 대상을 고른다. 이미 쓰는 이름은 입력하는 동안 알려 주고, 배포하는 동안 빌드 출력을 보여 준다 |
+| 수정 | 마지막 배포 때 넣은 값이 채워진 배포 화면. 값을 바꿔 배포하면 교체되고, 그대로 배포하면 최신 소스로 다시 배포된다. Git 주소에 넣은 토큰과 올린 압축파일은 저장하지 않으므로 다시 넣는다 |
+| 모니터링 | 서버의 디스크 여유·메모리·부하, 앱별 분당 요청(최근 10분 추이), 누적 요청과 오류 수, 최근 5분 오류율, 평균 응답 시간, 전송량, CPU와 메모리, 죽어서 다시 뜬 횟수, 인증서의 남은 기간. 위험한 값은 빨갛게 표시한다. 10초마다 새로 고친다. 트래픽 수치는 프록시가 센 값이라 프록시를 재시작하면 0부터 다시 센다 |
+| 사용자 (관리자) | 계정 추가·삭제, 비밀번호 재설정 |
+| 내 계정 | 비밀번호 변경 |
+
+배포는 이름을 정하고 네 가지 중 하나를 넣는다.
+
+| 방식 | 넣는 것 | 동작 |
+|---|---|---|
+| 실행 중인 서비스 | `IP:포트` 또는 `localhost:포트` | 이미 떠 있는 서비스에 주소와 HTTPS만 붙인다. 다른 서버는 IP로, 이 서버에서 도는 서비스는 `localhost`로 넣는다. 그 서비스는 HTTP여야 하고, `127.0.0.1`만이 아니라 모든 주소(`0.0.0.0`)에서 듣고 있어야 한다 |
+| Git 저장소 | http(s) 주소와 브랜치 | 서버가 받아서 빌드해 띄운다. 최상위에 Dockerfile이 있어야 한다 |
+| 컨테이너 이미지 | 이미지 이름 | 서버가 받아서 띄운다 |
+| 압축파일 | zip, tar, tar.gz | 서버에서 빌드해 띄운다. 최상위에 Dockerfile이 있어야 한다 |
+
+주소는 `https://<이름>.<도메인>`이 되고, 이미 쓰는 이름은 거부된다. 내 앱의 이름을 다시 쓰면 새 버전으로 교체된다.
 
 콘솔은 서버의 docker를 직접 다루므로 콘솔 계정은 서버 관리 권한에 준한다. 계정과 앱 소유자 정보는 `console-data/users.json`에 있고, 이 파일을 지우고 콘솔을 재시작하면 관리자 계정이 새로 만들어진다.
 
 ### 명령줄
 
-같은 일을 서버의 `app` 명령으로도 한다. 개발자 PC에서는 ssh로 부른다. 명령줄로 올린 앱은 콘솔에 소유자 없이 표시되고 콘솔에서는 관리할 수 없다.
+같은 일을 서버의 `app` 명령으로도 한다. 개발자 PC에서는 ssh로 부른다. 명령줄로 올린 앱은 콘솔에 소유자 없이 표시되고 관리자만 콘솔에서 관리할 수 있다.
 
 ```sh
 ssh <서버> /opt/deploy/app list                                  # 현재 앱과 주소
 ssh <서버> /opt/deploy/app deploy myapp registry/myapp:1.0       # 이미지로 배포
 git archive HEAD | ssh <서버> /opt/deploy/app deploy myapp -     # 소스(Dockerfile 포함)를 보내 서버에서 빌드
+ssh <서버> /opt/deploy/app deploy legacy 10.0.0.21:8080            # 이미 떠 있는 서비스에 주소만 붙임
 ssh <서버> /opt/deploy/app deploy myapp registry/myapp:1.1 --replace
 ssh <서버> /opt/deploy/app logs myapp
+ssh <서버> /opt/deploy/app restart myapp
+ssh <서버> /opt/deploy/app stats                                 # 앱별 CPU·메모리
 ssh <서버> /opt/deploy/app remove myapp
 ```
 
@@ -152,10 +227,41 @@ networks:
 
 ## 4. PC 온보딩
 
-`out/onboarding/`의 스크립트를 사내 git이나 메신저처럼 이미 신뢰하는 경로로 전달한다. 도메인별 리졸버 등록(내장 DNS일 때), 루트 CA 설치와 Firefox 정책 설정(사설 CA일 때)을 하고 `https://whoami.<도메인>` 접속으로 확인한다. 외부 DNS에 공인 인증서를 쓰면 온보딩이 필요 없어 폴더가 생기지 않는다.
+서버를 띄운 뒤에는 PC에서 명령 한 줄로 끝난다. 같은 명령이 콘솔의 "처음 쓰는 PC 설정하기"에도 나온다.
+
+| OS | 실행 |
+|---|---|
+| macOS | `curl -fsS http://<엣지 IP>/onboard/macos \| sudo bash` |
+| Linux (systemd-resolved) | `curl -fsS http://<엣지 IP>/onboard/linux \| sudo bash` |
+| Windows | 관리자 PowerShell에서 `irm http://<엣지 IP>/onboard/windows \| iex` |
+
+되돌릴 때는 같은 명령 끝에 `-s uninstall`을 붙인다(Windows는 앞에 `$Uninstall = $true;`). 파일로 받았으면 `bash install-macos.sh uninstall`이다. DNS 설정과 루트 인증서를 지운다.
+
+이 경로는 암호화되지 않은 HTTP로 루트 CA를 받는다. 내부망을 믿을 수 없으면 아래처럼 `out/onboarding/`의 파일을 사내 git이나 메신저처럼 이미 신뢰하는 경로로 전달한다.
+
+스크립트는 도메인별 리졸버 등록(내장 DNS일 때), 루트 CA 설치와 Firefox 정책 설정(사설 CA일 때)을 하고 `https://whoami.<도메인>` 접속으로 확인한다. 외부 DNS에 공인 인증서를 쓰면 온보딩이 필요 없어 폴더가 생기지 않는다.
 
 | OS | 실행 |
 |---|---|
 | macOS | `bash install-macos.sh` |
 | Linux (systemd-resolved) | `bash install-linux.sh` |
 | Windows | 관리자 PowerShell에서 `powershell -ExecutionPolicy Bypass -File install-windows.ps1` |
+
+## 5. 로드맵
+
+앱이 어디서 돌든 같은 DNS, 같은 CA, 같은 콘솔로 주소와 HTTPS를 붙이는 것이 목표다.
+
+| 대상 | 상태 | 방식 |
+|---|---|---|
+| 컨테이너 | 제공 | 이 서버에서 이미지, Git 저장소, 압축파일로 띄운다 |
+| VM | 제공 | VM이나 다른 서버에 떠 있는 서비스를 `IP:포트`로 연결한다. HTTP 서비스만 된다 |
+| 쿠버네티스 | 예정 | 아래 순서로 진행한다 |
+
+쿠버네티스 단계:
+
+1. 클러스터의 Ingress 외부 IP를 와일드카드 존에 연결하고, cert-manager가 같은 step-ca에서 인증서를 받게 한다. DNS, CA, PC 온보딩은 바뀌지 않는다.
+2. `app`과 같은 명령(`list`, `deploy`, `logs`, `restart`, `stats`, `remove`)을 받는 쿠버네티스용 배포 도구를 만든다. 콘솔은 이 명령만 부르므로 그대로 쓴다. 이미지 배포와 서비스 연결부터 지원한다.
+3. Git 저장소와 압축파일 배포를 위해 클러스터 안 빌드와 이미지 레지스트리를 붙인다.
+4. 콘솔에서 앱마다 배포 대상(이 서버 또는 클러스터)을 고르게 한다.
+
+그 밖에 예정된 것: 모니터링 알림(메신저 웹훅), VM 대상의 HTTPS 서비스 연결, 앱별 접근 제한.

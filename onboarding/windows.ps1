@@ -1,6 +1,19 @@
 #Requires -RunAsAdministrator
 $ErrorActionPreference = 'Stop'
 
+# 되돌리기: 실행 전에 $Uninstall = $true 를 둔다 (Firefox 정책은 다른 인증서도 쓸 수 있어 남긴다)
+if ($Uninstall) {
+    Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains ".$Domain" } | Remove-DnsClientNrptRule -Force
+    Clear-DnsClientCache
+    if ($RootCa.Trim()) {
+        $b64 = ($RootCa -split "`n" | Where-Object { $_ -notmatch '^-----' }) -join ''
+        $thumb = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 (, [Convert]::FromBase64String($b64))).Thumbprint
+        Remove-Item "Cert:\LocalMachine\Root\$thumb" -ErrorAction SilentlyContinue
+    }
+    "제거했습니다: $Domain 의 DNS 설정과 루트 인증서. 브라우저를 다시 시작하세요."
+    return
+}
+
 if ($Dns1) {
     # 다시 실행해도 규칙이 중복되지 않게 기존 규칙을 지운다.
     Get-DnsClientNrptRule | Where-Object { $_.Namespace -contains ".$Domain" } | Remove-DnsClientNrptRule -Force

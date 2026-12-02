@@ -25,9 +25,14 @@ services:
       TRAEFIK_ENTRYPOINTS_WEB_ADDRESS: ":80"
       TRAEFIK_ENTRYPOINTS_WEB_HTTP_REDIRECTIONS_ENTRYPOINT_TO: websecure
       TRAEFIK_ENTRYPOINTS_WEB_HTTP_REDIRECTIONS_ENTRYPOINT_SCHEME: https
+      # 기본값은 최댓값이라 어떤 규칙도 앞설 수 없다. 앱 규칙(길이만큼, 수십)보다는 높고 온보딩(20000)보다는 낮게 둔다.
+      TRAEFIK_ENTRYPOINTS_WEB_HTTP_REDIRECTIONS_ENTRYPOINT_PRIORITY: "10000"
       TRAEFIK_ENTRYPOINTS_WEBSECURE_ADDRESS: ":443"
       TRAEFIK_PROVIDERS_DOCKER: "true"
       TRAEFIK_PROVIDERS_DOCKER_EXPOSEDBYDEFAULT: "false"
+      # 앱별 요청 통계. 8080 포트는 호스트에 열지 않고 콘솔만 내부 네트워크로 읽는다.
+      TRAEFIK_METRICS_PROMETHEUS: "true"
+      TRAEFIK_METRICS_PROMETHEUS_ADDROUTERSLABELS: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:

@@ -11,9 +11,16 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       DOMAIN: ${DOMAIN}
+      EDGE_IP: ${EDGE_IP}
       APP_NETWORK: ${APP_NETWORK:-private-apps}
+      APP_URL_PORT: ${APP_URL_PORT:-}
     labels:
       - traefik.enable=true
       - traefik.http.routers.console.rule=Host(`console.${DOMAIN}`)
       - traefik.http.services.console.loadbalancer.server.port=8080
+      # PC 온보딩 스크립트만 http://<엣지 IP>/onboard/... 로도 준다(아직 이름을 못 푸는 PC용).
+      # https로 넘기는 규칙(compose.yml에서 10000)보다 우선순위를 높게 둔다.
+      - traefik.http.routers.onboard.rule=PathPrefix(`/onboard/`)
+      - traefik.http.routers.onboard.entrypoints=web
+      - traefik.http.routers.onboard.priority=20000
     restart: unless-stopped

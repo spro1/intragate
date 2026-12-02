@@ -1,5 +1,22 @@
 set -euo pipefail
-[ "$(id -u)" = 0 ] || exec sudo bash "$0"
+[ "$(id -u)" = 0 ] || exec sudo bash "$0" "$@"
+
+# 되돌리기: bash install-macos.sh uninstall (Firefox 정책은 다른 인증서도 쓸 수 있어 남긴다)
+if [ "${1:-}" = uninstall ]; then
+  rm -f "/etc/resolver/$DOMAIN"
+  dscacheutil -flushcache
+  killall -HUP mDNSResponder 2>/dev/null || true
+  if [ -n "$ROOT_CA" ]; then
+    crt=$(mktemp)
+    printf '%s\n' "$ROOT_CA" > "$crt"
+    security remove-trusted-cert -d "$crt" 2>/dev/null || true
+    sha=$(openssl x509 -in "$crt" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+    security delete-certificate -Z "$sha" /Library/Keychains/System.keychain 2>/dev/null || true
+    rm -f "$crt"
+  fi
+  echo "제거했습니다: $DOMAIN 의 DNS 설정과 루트 인증서. 브라우저를 다시 시작하세요."
+  exit 0
+fi
 
 if [ -n "$DNS1" ]; then
   mkdir -p /etc/resolver
