@@ -5,11 +5,12 @@
 **사내망·폐쇄망용 셀프 호스팅 앱 게이트웨이.**<br>
 서버 한 대로 내부 DNS, 사설 CA, 앱별 자동 HTTPS를 제공한다.
 
+[![CI](https://github.com/spro1/intragate/actions/workflows/ci.yml/badge.svg)](https://github.com/spro1/intragate/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Runs on Docker Compose](https://img.shields.io/badge/runs%20on-Docker%20Compose-2496ED)
 ![Console: English and Korean](https://img.shields.io/badge/console-English%20%7C%20한국어-6f42c1)
 
-[English](README.md) · 한국어
+[English](README.md) · 한국어 · [웹사이트](https://spro1.github.io/intragate/)
 
 [빠른 시작](#빠른-시작) · [동작 방식](#동작-방식) · [문서](#문서) · [로드맵](#로드맵)
 
