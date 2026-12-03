@@ -7,5 +7,5 @@ updates:
     directory: /
     schedule: { interval: monthly }
   - package-ecosystem: docker
-    directory: /console
+    directories: [/console, /images/traefik, /images/step-ca]
     schedule: { interval: monthly }
