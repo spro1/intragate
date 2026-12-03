@@ -22,7 +22,7 @@ if ($Dns1) {
 }
 
 if ($RootCa.Trim()) {
-    $crt = Join-Path $env:TEMP 'private-apps-root.crt'
+    $crt = Join-Path $env:TEMP 'intragate-root.crt'
     Set-Content -Path $crt -Value $RootCa -Encoding ascii
     Import-Certificate -FilePath $crt -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
     Remove-Item $crt

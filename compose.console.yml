@@ -2,7 +2,7 @@
 services:
   console:
     build: ./console
-    image: private-apps/console
+    image: intragate/console
     # 콘솔이 호스트의 docker에 "이 폴더를 마운트하라"고 시키므로 컨테이너 안팎의 경로가 같아야 한다.
     # 그래서 반드시 이 폴더에서 docker compose를 실행한다.
     working_dir: ${PWD}
@@ -12,7 +12,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN}
       EDGE_IP: ${EDGE_IP}
-      APP_NETWORK: ${APP_NETWORK:-private-apps}
+      APP_NETWORK: ${APP_NETWORK:-intragate}
       APP_URL_PORT: ${APP_URL_PORT:-}
     labels:
       - traefik.enable=true

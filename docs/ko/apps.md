@@ -88,7 +88,7 @@ services:
 
 networks:
   default:
-    name: private-apps
+    name: intragate
     external: true
 ```
 
