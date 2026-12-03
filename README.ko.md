@@ -47,6 +47,7 @@ intragate는 직접 운영하는 DNS 존과 인증 기관으로 앱마다 `https
 - 관리자와 개발자 권한이 나뉜 계정, 한국어와 영어 콘솔
 
 <p align="center">
+  <img src="docs/console-home.png" alt="콘솔의 공개 앱 목록(영어): 앱마다 주소와 실행 중·응답 없음 상태, 새 PC 설정 안내" width="100%">
   <img src="docs/console.png" alt="콘솔의 앱 상세 화면(영어): 분당 요청, 오류율, 응답 시간, CPU, 메모리, 인증서 만료와 최근 1시간 추이 그래프" width="100%">
 </p>
 

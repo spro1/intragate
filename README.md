@@ -47,6 +47,7 @@ intragate gives each app an address like `https://wiki.apps.example.internal` wi
 - Accounts with admin and developer roles; console in English and Korean
 
 <p align="center">
+  <img src="docs/console-home.png" alt="The console's public app list: each app's address and whether it is running or not responding, with a guide for setting up a new PC" width="100%">
   <img src="docs/console.png" alt="The console's detail page for one app: current requests per minute, error rate, response time, CPU, memory and certificate expiry, with one-hour trend graphs" width="100%">
 </p>
 
