@@ -139,6 +139,6 @@ Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Re
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The stack runs third-party software under its own licenses: CoreDNS, step-ca, whoami and Docker (Apache-2.0), Traefik (MIT). The `ghcr.io/spro1/intragate-step-ca` image redistributes step-ca with its dependencies; their license texts are in the image under `/usr/share/licenses/step-ca`.
 
 <sub>Diagram drawn with [stack-diagram](https://github.com/caru-ini/stack-diagram). Logos are trademarks of their owners (sources: svgl, gilbarbara/logos, CNCF Artwork, Lucide, smallstep).</sub>
