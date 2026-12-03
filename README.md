@@ -2,9 +2,9 @@
 
 English | [한국어](README.ko.md)
 
-**A self-hosted app gateway for private networks.** One server gives every internal app its own `https://<name>.<domain>` address, using a DNS zone and a private CA that you run yourself. No public domain, no public certificate, no outbound internet access needed at runtime.
+**A self-hosted app gateway for private networks.** One server gives every internal app its own `https://<name>.<domain>` address, using a DNS zone and a private CA that you run yourself. No public domain and no public certificate are needed.
 
-It is built for intranets and air-gapped networks, where tools that assume a public domain and Let's Encrypt do not fit.
+It is built for intranets and closed networks, where tools that assume a public domain and Let's Encrypt do not fit. Once installed it needs no internet access. Installing it pulls a few container images and builds the console, so on an air-gapped network the server needs a registry mirror for those.
 
 - **Developers** deploy from a web console or with one command. Give it an image, a Git repository, a source archive, or the `IP:PORT` of a service that is already running, and the address and certificate are set up automatically.
 - **Users** run one command once on their PC. After that every app address opens without a certificate warning.
@@ -56,7 +56,7 @@ ssh <server> 'cd /opt/deploy && sudo chown -R 1000:1000 step && sudo docker comp
 curl -fsS http://<server IP>/onboard/macos | sudo bash   # 3. once on each PC
 ```
 
-Then open `https://console.<domain>` and deploy an app. You need `openssl` on the operator PC and Docker (with Compose) on the server.
+Then open `https://console.<domain>` and deploy an app. You need `openssl` on the operator PC and Docker (with Compose) on the server. The server must be able to pull the images listed in the compose files (CoreDNS, Traefik, step-ca, whoami, and the Go and Docker CLI images used to build the console).
 
 ## Contents
 
@@ -66,6 +66,7 @@ Then open `https://console.<domain>` and deploy an app. You need `openssl` on th
 3. [Deploy apps](#3-deploy-apps): [web console](#web-console), [command line](#command-line), [coding agents](#coding-agents), [plain compose](#plain-compose)
 4. [PC onboarding](#4-pc-onboarding)
 5. [Roadmap](#5-roadmap)
+6. [Security notes](#security-notes)
 
 ## 0. Try it locally first
 
@@ -114,7 +115,7 @@ For automation, pass the values as environment variables and nothing is asked. T
 
 ## 2. Deploy the stack
 
-Copy `out/deploy/` to the server (the examples use `/opt/deploy`). Open ports 53 (DNS), 80/443 (edge) and 9000 (CA) in the firewall. `COMPOSE_FILE` and `COMPOSE_PROFILES` in `.env` decide which services run, so the command is the same for every mode.
+Copy `out/deploy/` to the server (the examples use `/opt/deploy`). Open ports 80/443 (edge) in the firewall, plus 53 (built-in DNS mode) and 9000 (`step-ca` mode). `COMPOSE_FILE` and `COMPOSE_PROFILES` in `.env` decide which services run, so the command is the same for every mode.
 
 ```sh
 # VM1
@@ -148,7 +149,7 @@ sudo docker compose down -v
 `https://console.<domain>` comes up with the stack. The initial admin password is printed to the console log once, on first start. Change it under the account page after logging in.
 
 ```sh
-docker compose logs console | grep admin
+docker compose logs console | grep admin    # the log line is in Korean: the username is admin, the last hex string is the password
 ```
 
 | Who | Can do |
@@ -297,6 +298,15 @@ Kubernetes steps:
 4. Let the console choose a target (this server or the cluster) per app.
 
 Also planned: monitoring alerts (chat webhooks), HTTPS services on VMs, a deny list for specific IPs, English messages for the scripts.
+
+## Security notes
+
+- **A console account is close to server admin.** The console controls Docker on the server through the Docker socket. Give accounts only to people you would let deploy on that server.
+- **The app list is public on the network.** Anyone who can reach `https://console.<domain>` sees app names and addresses without logging in.
+- **Onboarding over HTTP is unauthenticated.** `http://<edge IP>/onboard/<os>` delivers the root CA without encryption. On a network you do not trust, hand out the files in `out/onboarding/` yourself.
+- **Keep the root key offline.** In `step-ca` mode, move `out/offline/` to encrypted storage and delete it from the operator PC. The root CA is name-constrained to your domain, so it cannot issue certificates for other names.
+- **Access logs contain client IPs.** They are kept in the proxy's container log (capped at 20 MB) and shown only to people who can manage the app.
+- **The IP allowlist depends on the proxy seeing real client IPs.** Check the recent requests of an app first. If every request shows the same Docker-internal address, do not rely on the allowlist.
 
 ## License
 
