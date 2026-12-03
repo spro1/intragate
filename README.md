@@ -5,11 +5,12 @@
 **A self-hosted app gateway for private networks.**<br>
 Internal DNS, a private CA and automatic HTTPS for every app, on one server.
 
+[![CI](https://github.com/spro1/intragate/actions/workflows/ci.yml/badge.svg)](https://github.com/spro1/intragate/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 ![Runs on Docker Compose](https://img.shields.io/badge/runs%20on-Docker%20Compose-2496ED)
 ![Console: English and Korean](https://img.shields.io/badge/console-English%20%7C%20한국어-6f42c1)
 
-English · [한국어](README.ko.md)
+English · [한국어](README.ko.md) · [Website](https://spro1.github.io/intragate/)
 
 [Quick start](#quick-start) · [How it works](#how-it-works) · [Documentation](#documentation) · [Roadmap](#roadmap)
 
