@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {{if or (eq .View "monitor") (eq .View "detail")}}<meta http-equiv="refresh" content="10">{{end}}
-<title>Self Hosting DNS App</title>
+<title>intragate</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233b5bdb'/%3E%3Cpath d='M16 9l8 14H8z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -222,8 +222,9 @@ Windows  $Uninstall = $true; irm {{.Onboard}}/windows | iex</pre></div>
 {{end}}{{end}}
 {{if eq .View "portal"}}
 <div class="top"><div class="wrap">
-  <a class="brand" href="/"><span class="logo">▲</span> Self Hosting DNS App</a>
+  <a class="brand" href="/"><span class="logo">▲</span> intragate</a>
   <nav></nav>
+  <a class="btn ghost" href="/lang/{{.Other}}">{{.OtherName}}</a>
   <a class="btn" href="/login">로그인</a>
 </div></div>
 <main class="wrap">
@@ -247,7 +248,7 @@ Windows  $Uninstall = $true; irm {{.Onboard}}/windows | iex</pre></div>
 </main>
 {{else if not .User}}
 <main class="login">
-  <div class="brand"><span class="logo">▲</span> Self Hosting DNS App</div>
+  <div class="brand"><span class="logo">▲</span> intragate</div>
   <p class="hint">{{.Domain}}</p>
   {{if .Msg}}<p class="msg bad">{{.Msg}}</p>{{end}}
   <div class="card"><div class="body">
@@ -261,10 +262,11 @@ Windows  $Uninstall = $true; irm {{.Onboard}}/windows | iex</pre></div>
       <div class="field"><button class="primary big">로그인</button></div>
     </form>
   </div></div>
+  <p style="text-align: center"><a class="btn ghost" href="/lang/{{.Other}}">{{.OtherName}}</a></p>
 </main>
 {{else}}
 <div class="top"><div class="wrap">
-  <a class="brand" href="/"><span class="logo">▲</span> Self Hosting DNS App</a>
+  <a class="brand" href="/"><span class="logo">▲</span> intragate</a>
   <nav>
     <a href="/" {{if or (eq .View "apps") (eq .View "new") (eq .View "logs")}}class="on"{{end}}>앱</a>
     <a href="/monitor" {{if or (eq .View "monitor") (eq .View "detail")}}class="on"{{end}}>모니터링</a>
@@ -272,6 +274,7 @@ Windows  $Uninstall = $true; irm {{.Onboard}}/windows | iex</pre></div>
     <a href="/account" {{if eq .View "account"}}class="on"{{end}}>내 계정</a>
   </nav>
   <div class="who"><span class="avatar">{{slice .User 0 1}}</span>{{.User}}</div>
+  <a class="btn ghost" href="/lang/{{.Other}}">{{.OtherName}}</a>
   <form method="post" action="/logout"><button class="ghost">로그아웃</button></form>
 </div></div>
 

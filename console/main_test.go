@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,41 @@ func TestParseAccess(t *testing.T) {
 	}
 	if len(top) != 2 || top[0] != (ipCount{"10.0.0.9", 2}) {
 		t.Errorf("IP 순위: %+v", top)
+	}
+}
+
+// 영어 화면에 한국어가 남지 않았는지, 서버가 만드는 문구에 번역이 모두 있는지 본다.
+func TestEnglishComplete(t *testing.T) {
+	hangul := regexp.MustCompile(`\p{Hangul}`)
+	comment := regexp.MustCompile(`(?s)/\*.*?\*/|(?m)^\s*//.*$`)
+	for _, line := range strings.Split(comment.ReplaceAllString(toEN(pageHTML), ""), "\n") {
+		if hangul.MatchString(line) {
+			t.Errorf("영어 화면에 번역되지 않은 문구: %s", strings.TrimSpace(line))
+		}
+	}
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lit := regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
+	for _, line := range strings.Split(string(src), "\n") {
+		if l := strings.TrimSpace(line); strings.HasPrefix(l, "//") || strings.Contains(l, "log.") || strings.Contains(l, "ko-only") {
+			continue
+		}
+		for _, m := range lit.FindAllStringSubmatch(line, -1) {
+			if key := strings.TrimPrefix(m[1], "!"); hangul.MatchString(key) && enMsg[key] == "" {
+				t.Errorf("서버 문구에 영어 번역이 없음: %s", key)
+			}
+		}
+	}
+	var b bytes.Buffer
+	if err := tmplEN.Execute(&b, map[string]any{"View": "account", "User": "admin", "Admin": true, "F": map[string]string{}, "Other": "ko"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<html lang="en">`, "Change password", `href="/lang/ko"`, "Log out"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("영어 화면에 %q 가 없습니다", want)
+		}
 	}
 }
 

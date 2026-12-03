@@ -118,7 +118,7 @@ printf 'FROM traefik/whoami:v1.10\n' > $D/Dockerfile
 web() { dc run --rm -v "$PWD/$D/web.zip:/web.zip:ro" --entrypoint sh test -c "$1" 2>/dev/null; }
 web "
   set -e
-  c='curl -sS --max-time 120 --cacert /root_ca.crt -b /tmp/j -c /tmp/j'
+  c='curl -sS --max-time 120 --cacert /root_ca.crt -b /tmp/j -c /tmp/j -H Accept-Language:ko'
   u=https://console.$DOMAIN
   for i in \$(seq 20); do \$c -o /dev/null \$u/login && break; sleep 3; done
   \$c \$u/ | grep -q 'https://built.$DOMAIN' || { echo '로그인 없이 보는 앱 목록에 앱이 없음'; exit 1; }
@@ -140,6 +140,7 @@ web "
   \$c \$u/monitor/webimg | grep -q '/hello-access' || { echo '상세 화면에 접속 기록이 없음'; exit 1; }
   \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 -F allow=nope \$u/deploy | grep -q 'CIDR 형식' || { echo '잘못된 허용 대역이 거부되지 않음'; exit 1; }
   \$c \$u/apps/webext/edit | grep -q 'value=\"172.30.53.20:80\"' || { echo '수정 화면에 이전 값이 없음'; exit 1; }
+  curl -sS --cacert /root_ca.crt \$u/login | grep -q 'Log in' || { echo '영어 화면이 나오지 않음'; exit 1; }
   \$c \$u/apps/built/edit | grep -q 'built 수정' || { echo '관리자가 명령줄로 올린 앱을 관리하지 못함'; exit 1; }
   \$c -F name=dead -F kind=proxy -F target=172.30.53.20:9 \$u/deploy >/dev/null
   \$c \$u/ | grep -q '응답 없음' || { echo '답하지 않는 서비스가 표시되지 않음'; exit 1; }

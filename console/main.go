@@ -55,6 +55,7 @@ var (
 	//go:embed page.html
 	pageHTML string
 	tmpl     = template.Must(template.New("page").Parse(pageHTML))
+	tmplEN   = template.Must(template.New("page").Parse(toEN(pageHTML)))
 
 	nameRe  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	userRe  = regexp.MustCompile(`^[a-z0-9._-]{1,32}$`)
@@ -500,7 +501,7 @@ func addStats(rows []appRow) (cpu, mem, rpm float64) {
 }
 
 // addCerts는 프록시가 앱 주소에 내주는 인증서의 남은 기간을 채운다. TLS 연결만 맺어 요청 통계에는 잡히지 않는다.
-func addCerts(rows []appRow) {
+func addCerts(rows []appRow, lang string) {
 	var wg sync.WaitGroup
 	for i := range rows {
 		if !rows[i].Up {
@@ -519,11 +520,11 @@ func addCerts(rows []appRow) {
 			defer c.Close()
 			crt := c.ConnectionState().PeerCertificates[0]
 			if crt.VerifyHostname(host) != nil { // 프록시의 임시 인증서: 아직 발급받지 못했다.
-				rows[i].Cert, rows[i].CertWarn = "발급 안 됨", true
+				rows[i].Cert, rows[i].CertWarn = tr(lang, "발급 안 됨"), true
 				return
 			}
 			days := int(time.Until(crt.NotAfter).Hours() / 24)
-			rows[i].Cert, rows[i].CertWarn = fmt.Sprintf("%d일 남음", days), days < 14
+			rows[i].Cert, rows[i].CertWarn = fmt.Sprintf(tr(lang, "%d일 남음"), days), days < 14
 		}()
 	}
 	wg.Wait()
@@ -567,13 +568,38 @@ type userRow struct {
 	Admin bool
 }
 
+// langOf는 화면 언어를 고른다. 사용자가 고른 값(쿠키)이 먼저고, 없으면 브라우저 설정을 따른다.
+func langOf(r *http.Request) string {
+	if c, err := r.Cookie("lang"); err == nil && (c.Value == "ko" || c.Value == "en") {
+		return c.Value
+	}
+	if strings.HasPrefix(r.Header.Get("Accept-Language"), "ko") {
+		return "ko"
+	}
+	return "en"
+}
+
+// msgf는 이름이 들어가는 안내 문구를 고른 언어로 만든다. "!"로 시작하면 오류 표시를 그대로 둔다.
+func msgf(r *http.Request, format string, args ...any) string {
+	f, bad := strings.CutPrefix(format, "!")
+	out := fmt.Sprintf(tr(langOf(r), f), args...)
+	if bad {
+		return "!" + out
+	}
+	return out
+}
+
 // render: msg가 "!"로 시작하면 오류로 표시한다. extra는 화면별 추가 값이다.
 func render(w http.ResponseWriter, r *http.Request, view, msg, out string, extra ...map[string]any) {
 	name, u, _ := current(r)
+	lang, page := langOf(r), tmpl
 	data := map[string]any{
-		"View": view, "Msg": strings.TrimPrefix(msg, "!"), "Bad": strings.HasPrefix(msg, "!"), "Out": out,
+		"View": view, "Msg": tr(lang, strings.TrimPrefix(msg, "!")), "Bad": strings.HasPrefix(msg, "!"), "Out": out,
 		"User": name, "Admin": u.Admin, "Initial": u.Initial, "Domain": os.Getenv("DOMAIN"),
-		"F": map[string]string{},
+		"F": map[string]string{}, "Other": "en", "OtherName": "English",
+	}
+	if lang == "en" {
+		page, data["Other"], data["OtherName"] = tmplEN, "ko", "한국어" // ko-only
 	}
 	// 온보딩 스크립트가 있으면 PC 설정 명령을 보여 준다.
 	if ip := os.Getenv("EDGE_IP"); ip != "" && isDir("onboarding") {
@@ -596,7 +622,7 @@ func render(w http.ResponseWriter, r *http.Request, view, msg, out string, extra
 		data["Apps"], data["UpCount"], data["DownCount"] = rows, up, len(rows)-up
 		if view == "monitor" {
 			cpu, mem, rpm := addStats(rows)
-			addCerts(rows)
+			addCerts(rows, lang)
 			data["Host"] = hostStats()
 			data["CPU"], data["Mem"], data["RPM"] = fmt.Sprintf("%.1f%%", cpu), fmt.Sprintf("%.0f MiB", mem), fmt.Sprintf("%.0f", rpm)
 			data["Now"] = time.Now().Format("15:04:05")
@@ -616,7 +642,7 @@ func render(w http.ResponseWriter, r *http.Request, view, msg, out string, extra
 			data[k] = v
 		}
 	}
-	if err := tmpl.Execute(w, data); err != nil {
+	if err := page.Execute(w, data); err != nil {
 		log.Print(err)
 	}
 }
@@ -637,7 +663,7 @@ func authed(h handler) http.HandlerFunc {
 func admin(h handler) http.HandlerFunc {
 	return authed(func(w http.ResponseWriter, r *http.Request, name string, u user) {
 		if !u.Admin {
-			http.Error(w, "관리자만 쓸 수 있습니다.", http.StatusForbidden)
+			http.Error(w, tr(langOf(r), "관리자만 쓸 수 있습니다."), http.StatusForbidden)
 			return
 		}
 		h(w, r, name, u)
@@ -656,7 +682,7 @@ func managed(h func(w http.ResponseWriter, r *http.Request, app, name string)) h
 	return authed(func(w http.ResponseWriter, r *http.Request, name string, u user) {
 		app := r.PathValue("app")
 		if !nameRe.MatchString(app) || !canManage(app, name, u) {
-			http.Error(w, "내 앱만 관리할 수 있습니다.", http.StatusForbidden)
+			http.Error(w, tr(langOf(r), "내 앱만 관리할 수 있습니다."), http.StatusForbidden)
 			return
 		}
 		h(w, r, app, name)
@@ -733,7 +759,7 @@ func deploy(w http.ResponseWriter, r *http.Request, name string, u user) {
 	mu.Unlock()
 	exists := owner != "" || isDir("apps/"+app) // 명령줄로 올린 앱은 소유자 없이 폴더만 있다.
 	if exists && !canManage(app, name, u) {
-		fail("'"+app+"' 은 다른 사용자의 앱입니다. 다른 이름을 고르세요.", "")
+		fail(msgf(r, "'%s' 은 다른 사용자의 앱입니다. 다른 이름을 고르세요.", app), "")
 		return
 	}
 
@@ -848,12 +874,13 @@ func deploy(w http.ResponseWriter, r *http.Request, name string, u user) {
 	mu.Unlock()
 	log.Printf("배포: %s (사용자 %s)", app, name)
 	open := ""
-	if i := strings.LastIndex(out, "배포됨: "); i >= 0 {
-		if f := strings.Fields(out[i+len("배포됨: "):]); len(f) > 0 {
+	const done = "배포됨: " // ko-only: ./app이 마지막에 찍는 줄
+	if i := strings.LastIndex(out, done); i >= 0 {
+		if f := strings.Fields(out[i+len(done):]); len(f) > 0 {
 			open = f[0]
 		}
 	}
-	render(w, r, "apps", app+" 앱을 배포했습니다.", out, map[string]any{"Open": open})
+	render(w, r, "apps", msgf(r, "%s 앱을 배포했습니다.", app), out, map[string]any{"Open": open})
 }
 
 func main() {
@@ -897,6 +924,17 @@ func main() {
 	view := func(v string) handler {
 		return func(w http.ResponseWriter, r *http.Request, _ string, _ user) { render(w, r, v, "", "") }
 	}
+	// 언어를 바꾸고 보던 화면으로 돌아간다.
+	mux.HandleFunc("GET /lang/{lang}", func(w http.ResponseWriter, r *http.Request) {
+		if l := r.PathValue("lang"); l == "ko" || l == "en" {
+			http.SetCookie(w, &http.Cookie{Name: "lang", Value: l, Path: "/", MaxAge: 365 * 24 * 3600, SameSite: http.SameSiteLaxMode})
+		}
+		back := "/"
+		if u, err := url.Parse(r.Referer()); err == nil && u.Host == r.Host && u.Path != "" {
+			back = u.Path // 같은 사이트의 경로로만 돌아간다.
+		}
+		http.Redirect(w, r, back, http.StatusSeeOther)
+	})
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) { render(w, r, "", "", "") })
 	mux.HandleFunc("POST /login", func(w http.ResponseWriter, r *http.Request) {
 		name := r.FormValue("user")
@@ -987,7 +1025,8 @@ func main() {
 		one := rows[i : i+1]
 		addHealth(one)
 		addStats(one)
-		addCerts(one)
+		l := langOf(r)
+		addCerts(one, l)
 		a := one[0]
 		var charts []chart
 		type code struct {
@@ -996,8 +1035,8 @@ func main() {
 		}
 		var codes []code
 		if t := a.T; t != nil {
-			charts = append(charts, newChart("분당 요청", " /분", t.hist), newChart("분당 서버 오류(5xx)", " /분", t.errHist),
-				newChart("평균 응답 시간", " ms", t.msHist))
+			charts = append(charts, newChart(tr(l, "분당 요청"), tr(l, " /분"), t.hist), newChart(tr(l, "분당 서버 오류(5xx)"), tr(l, " /분"), t.errHist),
+				newChart(tr(l, "평균 응답 시간"), " ms", t.msHist))
 			for c, n := range t.Codes {
 				codes = append(codes, code{c, n})
 			}
@@ -1005,7 +1044,7 @@ func main() {
 		}
 		trafficMu.Lock()
 		if us := usages[a.Name]; us != nil {
-			charts = append(charts, newChart("CPU", "%", us.cpu), newChart("메모리", " MiB", us.mem))
+			charts = append(charts, newChart("CPU", "%", us.cpu), newChart(tr(l, "메모리"), " MiB", us.mem))
 		}
 		trafficMu.Unlock()
 		extra := map[string]any{"A": a, "Charts": charts, "Codes": codes, "Now": time.Now().Format("15:04:05")}
@@ -1023,15 +1062,15 @@ func main() {
 	}))
 	mux.HandleFunc("POST /apps/{app}/restart", managed(func(w http.ResponseWriter, r *http.Request, app, name string) {
 		if out, err := runApp(nil, "restart", app); err != nil {
-			render(w, r, "apps", "!"+app+" 앱을 재시작하지 못했습니다.", out)
+			render(w, r, "apps", msgf(r, "!%s 앱을 재시작하지 못했습니다.", app), out)
 			return
 		}
 		log.Printf("재시작: %s (사용자 %s)", app, name)
-		render(w, r, "apps", app+" 앱을 재시작했습니다.", "")
+		render(w, r, "apps", msgf(r, "%s 앱을 재시작했습니다.", app), "")
 	}))
 	mux.HandleFunc("POST /apps/{app}/remove", managed(func(w http.ResponseWriter, r *http.Request, app, name string) {
 		if out, err := runApp(nil, "remove", app); err != nil {
-			render(w, r, "apps", "!"+app+" 앱을 삭제하지 못했습니다.", out)
+			render(w, r, "apps", msgf(r, "!%s 앱을 삭제하지 못했습니다.", app), out)
 			return
 		}
 		mu.Lock()
@@ -1040,7 +1079,7 @@ func main() {
 		save()
 		mu.Unlock()
 		log.Printf("삭제: %s (사용자 %s)", app, name)
-		render(w, r, "apps", app+" 앱을 삭제했습니다.", "")
+		render(w, r, "apps", msgf(r, "%s 앱을 삭제했습니다.", app), "")
 	}))
 
 	mux.HandleFunc("GET /account", authed(view("account")))
@@ -1080,7 +1119,7 @@ func main() {
 			db.Users[n] = newUser(pw, r.FormValue("admin") != "")
 			save()
 			mu.Unlock()
-			render(w, r, "users", n+" 계정을 추가했습니다.", "")
+			render(w, r, "users", msgf(r, "%s 계정을 추가했습니다.", n), "")
 		}
 	}))
 	// 관리자가 다른 사용자의 비밀번호를 새로 정한다(잊어버렸을 때).
@@ -1101,7 +1140,7 @@ func main() {
 			render(w, r, "users", "!없는 계정입니다.", "")
 			return
 		}
-		render(w, r, "users", n+" 계정의 비밀번호를 바꿨습니다.", "")
+		render(w, r, "users", msgf(r, "%s 계정의 비밀번호를 바꿨습니다.", n), "")
 	}))
 	mux.HandleFunc("POST /users/{user}/delete", admin(func(w http.ResponseWriter, r *http.Request, name string, _ user) {
 		n := r.PathValue("user")
@@ -1113,7 +1152,7 @@ func main() {
 		delete(db.Users, n)
 		save()
 		mu.Unlock()
-		render(w, r, "users", n+" 계정을 삭제했습니다. 이 사용자의 앱은 남아 있고 관리자가 관리합니다.", "")
+		render(w, r, "users", msgf(r, "%s 계정을 삭제했습니다. 이 사용자의 앱은 남아 있고 관리자가 관리합니다.", n), "")
 	}))
 
 	log.Print("콘솔 시작: :8080")
