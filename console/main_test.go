@@ -40,8 +40,27 @@ traefik_service_requests_total{code="200",service="shop@docker"} 999
 	if got.RPM != 198 || len(got.hist) != 1 || got.ErrRate() != "9.1%" || !got.ErrHigh() {
 		t.Errorf("분당 요청 %v, 기록 %v", got.RPM, got.hist)
 	}
+	if got.Codes["502"] != 5 || got.Codes["404"] != 3 || len(got.msHist) != 1 {
+		t.Errorf("코드별 %v, 응답 시간 기록 %v", got.Codes, got.msHist)
+	}
+	if c := newChart("x", "%", keep([]float64{1, 2, 3}, 9, 3)); c.Now != "9.0%" || c.Peak != "9.0%" || strings.Count(c.Points, ",") != 3 {
+		t.Errorf("그래프: %+v", c)
+	}
 	if got.Size() != "2.0 MB" || got.AvgMs() != "31 ms" {
 		t.Errorf("표시값: %s, %s", got.Size(), got.AvgMs())
+	}
+}
+
+func TestParseAccess(t *testing.T) {
+	hits, top := parseAccess(`10.0.0.5 - - [03/Dec/2026:10:00:00 +0000] "GET /a HTTP/2.0" 200 12 "-" "curl/8" 7 "websecure-shop@docker" "http://172.18.0.5:80" 3ms
+잘못된 줄
+10.0.0.9 - - [03/Dec/2026:10:00:01 +0000] "POST /b?x=1 HTTP/1.1" 403 9 "-" "-" 8 "websecure-shop@docker" "-" 0ms
+10.0.0.9 - - [03/Dec/2026:10:00:02 +0000] "GET / HTTP/1.1" 502 9 "-" "-" 9 "websecure-shop@docker" "-" 41ms`)
+	if len(hits) != 3 || hits[0].Code != "502" || hits[0].Ms != "41" || hits[2].IP != "10.0.0.5" || hits[1].Path != "/b?x=1" {
+		t.Errorf("접속 기록: %+v", hits)
+	}
+	if len(top) != 2 || top[0] != (ipCount{"10.0.0.9", 2}) {
+		t.Errorf("IP 순위: %+v", top)
 	}
 }
 
@@ -65,6 +84,17 @@ func TestMonitorPage(t *testing.T) {
 	for _, want := range []string{"18234", "<polyline", "45 ms", "700.0 MB", "41.2 GB", "82일 남음", "다시 뜬 횟수 3", "오류율 0.0%"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("화면에 %q 가 없습니다", want)
+		}
+	}
+	b.Reset()
+	err = tmpl.Execute(&b, map[string]any{"View": "detail", "User": "admin", "Admin": true, "Now": "14:31:07", "F": map[string]string{},
+		"A": rows[0], "Charts": []chart{newChart("분당 요청", " /분", hist)}, "Logs": "listening on :80"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"지금 25.0 /분", "최고 25.0 /분", "spark big", "listening on :80", "82일 남음"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("상세 화면에 %q 가 없습니다", want)
 		}
 	}
 	if p := os.Getenv("PREVIEW_OUT"); p != "" {

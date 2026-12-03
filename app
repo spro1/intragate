@@ -21,11 +21,13 @@ usage() {
   app logs <이름>                        최근 로그
   app restart <이름>                     앱 재시작
   app stats                              실행 중인 앱의 CPU·메모리 사용량
+  app access <이름>                      최근 접속 기록 (접속자 IP, 주소, 응답 코드)
   app remove <이름>                      앱 삭제
 
 deploy 옵션:
   --port <번호>    앱이 듣는 포트 (이미지가 포트를 하나만 노출하면 생략)
   -e KEY=값        환경변수 (여러 번 가능)
+  --allow <대역>   이 IP 대역에서만 접속 허용 (쉼표로 여러 개. 예: 10.0.0.0/8,192.168.1.7)
   --replace        같은 이름의 기존 앱을 새 버전으로 교체
 
 주소는 https://<이름>.$DOMAIN 이 된다. 이름은 소문자, 숫자, 하이픈만 쓴다.
@@ -53,11 +55,12 @@ check_name() {
 dc() { (cd "apps/$name" && $DOCKER compose -p "app-$name" "$@"); }
 
 deploy() {
-  local replace= port= src= e envs=() pos=()
+  local replace= port= allow= src= e envs=() pos=()
   while [ $# -gt 0 ]; do
     case $1 in
       --replace) replace=1 ;;
       --port) port=${2:-}; shift ;;
+      --allow) allow=${2:-}; shift ;;
       -e) envs+=("${2:-}"); shift ;;
       -) pos+=(-) ;;
       -*) die "모르는 옵션: $1" ;;
@@ -71,6 +74,7 @@ deploy() {
   check_name "$name"
   case $name in ca|whoami|console) die "'$name' 은 예약된 이름입니다." ;; esac
   [ -z "$port" ] || [[ $port =~ ^[0-9]+$ ]] || die "포트는 숫자여야 합니다: $port"
+  [[ $allow =~ ^[0-9a-fA-F.:/,]*$ ]] || die "허용 대역은 IP나 CIDR을 쉼표로 나눠 씁니다: $allow"
   local git= branch= proxy=
   [[ ! $src =~ ^localhost:[0-9]{1,5}$ ]] || src=127.0.0.1:${src#*:}
   if [[ $src =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]{1,5}$ ]]; then
@@ -144,6 +148,10 @@ deploy() {
     echo "      - traefik.http.routers.$name.rule=Host(\`$name.$DOMAIN\`)"
     [ -z "$port" ] || echo "      - traefik.http.services.$name.loadbalancer.server.port=$port"
     [ -z "$proxy" ] || echo "      - private-apps.target=$proxy"
+    if [ -n "$allow" ]; then # 목록 밖의 IP는 프록시가 403으로 거절한다.
+      echo "      - traefik.http.middlewares.$name-allow.ipallowlist.sourcerange=$allow"
+      echo "      - traefik.http.routers.$name.middlewares=$name-allow"
+    fi
     if [ ${#envs[@]} -gt 0 ]; then
       echo "    environment:"
       for e in "${envs[@]}"; do
@@ -189,6 +197,11 @@ case $cmd in
       restarts=$($DOCKER inspect -f '{{.RestartCount}}' "$cname" 2>/dev/null) || restarts=0
       printf '%s\t%s\t%s\t%s\t%s\n' "${host%%.*}" "$cpu" "${mem%% /*}" "$memp" "$restarts"
     done | sort ;;
+  access) # 프록시의 접근 로그에서 이 앱의 줄만 고른다. 콘솔의 상태 확인 요청은 뺀다.
+    name=${1:-}; check_name "$name"
+    t=$($DOCKER ps -q --filter label=com.docker.compose.service=traefik | head -1)
+    [ -n "$t" ] || die "프록시 컨테이너를 찾지 못했습니다."
+    $DOCKER logs --tail 5000 "$t" 2>/dev/null | grep -E "\"(websecure-)?$name@docker\"" | grep -v '"console-health"' | tail -1000 || true ;;
   remove)
     name=${1:-}; check_name "$name"
     [ -d "apps/$name" ] || die "'$name' 은 이 도구로 배포한 앱이 아닙니다."

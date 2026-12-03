@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-{{if eq .View "monitor"}}<meta http-equiv="refresh" content="10">{{end}}
+{{if or (eq .View "monitor") (eq .View "detail")}}<meta http-equiv="refresh" content="10">{{end}}
 <title>Self Hosting DNS App</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%233b5bdb'/%3E%3Cpath d='M16 9l8 14H8z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
@@ -113,6 +113,7 @@
   td.num { min-width: 96px; font-variant-numeric: tabular-nums; font-size: 13.5px; white-space: nowrap; }
   .sm { font-size: 12.5px; }
   .spark { display: block; width: 120px; height: 28px; margin-top: 4px; }
+  .spark.big { width: 100%; height: 64px; margin-top: 8px; }
   .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
   td.right { text-align: right; white-space: nowrap; }
   td form, td details { display: inline-block; vertical-align: middle; }
@@ -266,7 +267,7 @@ Windows  $Uninstall = $true; irm {{.Onboard}}/windows | iex</pre></div>
   <a class="brand" href="/"><span class="logo">▲</span> Self Hosting DNS App</a>
   <nav>
     <a href="/" {{if or (eq .View "apps") (eq .View "new") (eq .View "logs")}}class="on"{{end}}>앱</a>
-    <a href="/monitor" {{if eq .View "monitor"}}class="on"{{end}}>모니터링</a>
+    <a href="/monitor" {{if or (eq .View "monitor") (eq .View "detail")}}class="on"{{end}}>모니터링</a>
     {{if .Admin}}<a href="/users" {{if eq .View "users"}}class="on"{{end}}>사용자</a>{{end}}
     <a href="/account" {{if eq .View "account"}}class="on"{{end}}>내 계정</a>
   </nav>
@@ -419,8 +420,18 @@ cd .. && sudo rm -rf {{.Dir}}                                     # 설정과 CA
       </div>
     </div>
 
-    <div class="step opt">
+    <div class="step">
       <i>3</i>
+      <div>
+        <h2>접속 제한 <span class="muted" style="font-weight: 400; font-size: 13px">선택</span></h2>
+        <label for="allow">접속을 허용할 IP 대역</label>
+        <input type="text" id="allow" name="allow" value="{{.F.allow}}" placeholder="10.0.0.0/8, 192.168.1.7" spellcheck="false" autocomplete="off">
+        <p class="hint">비우면 누구나 접속합니다. 쉼표로 여러 개를 씁니다. 목록에 없는 PC는 "Forbidden"(403)을 받으니 본인 PC의 대역도 넣으세요.</p>
+      </div>
+    </div>
+
+    <div class="step opt">
+      <i>4</i>
       <div>
         <h2>설정 <span class="muted" style="font-weight: 400; font-size: 13px">선택</span></h2>
         <div class="row" style="grid-template-columns: 1fr 2fr">
@@ -505,14 +516,14 @@ cd .. && sudo rm -rf {{.Dir}}                                     # 설정과 CA
   {{end}}
   <section class="card">
     <div class="scroll"><table>
-      <tr><th>앱</th><th>상태</th><th>분당 요청 (최근 10분)</th><th>누적 요청</th><th>응답</th><th>CPU</th><th>메모리</th><th>인증서</th><th></th></tr>
+      <tr><th>앱</th><th>상태</th><th>분당 요청 (최근 1시간)</th><th>누적 요청</th><th>응답</th><th>CPU</th><th>메모리</th><th>인증서</th><th></th></tr>
       {{range .Apps}}
       <tr>
-        <td><b>{{.Name}}</b><div class="muted" style="font-size: 12.5px">{{if .Owner}}{{.Owner}}{{else}}시스템{{end}}</div></td>
+        <td><a href="/monitor/{{.Name}}"><b>{{.Name}}</b></a><div class="muted" style="font-size: 12.5px">{{if .Owner}}{{.Owner}}{{else}}시스템{{end}}</div></td>
         <td>{{template "status" .}}<div class="muted" style="font-size: 12.5px; margin-top: 3px">{{.Status}}</div>{{if and .Restarts (ne .Restarts "0")}}<div class="alert sm">죽어서 다시 뜬 횟수 {{.Restarts}}</div>{{end}}</td>
         {{if .T}}
         <td class="num"><b>{{printf "%.0f" .T.RPM}}</b> <span class="muted">/분</span>
-          <svg class="spark" viewBox="0 0 120 28" preserveAspectRatio="none" role="img" aria-label="최근 10분 분당 요청 추이"><polyline points="{{.T.Spark}}"/></svg></td>
+          <svg class="spark" viewBox="0 0 120 28" preserveAspectRatio="none" role="img" aria-label="최근 1시간 분당 요청 추이"><polyline points="{{.T.Spark}}"/></svg></td>
         <td class="num">{{printf "%.0f" .T.Req}}<div class="muted sm">오류 {{printf "%.0f" .T.Err5}} · 4xx {{printf "%.0f" .T.Err4}}</div><div class="sm {{if .T.ErrHigh}}alert{{else}}muted{{end}}">최근 5분 오류율 {{.T.ErrRate}}</div></td>
         <td class="num">{{.T.AvgMs}}<div class="muted sm">{{.T.Size}} 전송</div></td>
         {{else}}<td class="num muted">-</td><td class="num muted">-</td><td class="num muted">-</td>{{end}}
@@ -524,7 +535,68 @@ cd .. && sudo rm -rf {{.Dir}}                                     # 설정과 CA
       {{end}}
     </table></div>
   </section>
-  <p class="hint">오류는 서버 오류(5xx)입니다. 인증서는 자동으로 갱신되며, 14일 안쪽으로 남았는데 갱신되지 않으면 빨갛게 표시합니다. 요청 수, 오류, 응답 시간, 전송량은 프록시가 시작된 뒤의 누적값입니다. 분당 요청 추이는 최근 10분만 보관하고 콘솔을 재시작하면 지워집니다.</p>
+  <p class="hint">오류는 서버 오류(5xx)입니다. 인증서는 자동으로 갱신되며, 14일 안쪽으로 남았는데 갱신되지 않으면 빨갛게 표시합니다. 요청 수, 오류, 응답 시간, 전송량은 프록시가 시작된 뒤의 누적값입니다. 앱 이름을 누르면 상세 화면이 열립니다. 추이는 최근 1시간만 보관하고 콘솔을 재시작하면 지워집니다.</p>
+  {{end}}
+
+  {{if eq .View "detail"}}
+  {{with .A}}
+  <div class="head">
+    <div><h1>{{.Name}}</h1><p>{{template "status" .}} {{.Status}} · 10초마다 새로 고칩니다. 마지막 갱신 {{$.Now}}</p></div>
+    <a class="btn" href="/monitor">← 모니터링</a>
+  </div>
+  <div class="tiles">
+    {{if .T}}
+    <div class="tile"><b>{{printf "%.0f" .T.RPM}}</b><span>분당 요청</span></div>
+    <div class="tile{{if .T.ErrHigh}} warn{{end}}"><b>{{.T.ErrRate}}</b><span>최근 5분 오류율</span></div>
+    <div class="tile"><b>{{.T.AvgMs}}</b><span>평균 응답 시간 (누적)</span></div>
+    <div class="tile"><b>{{.T.Size}}</b><span>전송량 (누적)</span></div>
+    {{end}}
+    {{if .CPU}}<div class="tile"><b>{{.CPU}}</b><span>CPU</span></div>{{end}}
+    {{if .Mem}}<div class="tile"><b>{{.Mem}}</b><span>메모리</span></div>{{end}}
+    {{if .Restarts}}<div class="tile{{if ne .Restarts "0"}} warn{{end}}"><b>{{.Restarts}}</b><span>죽어서 다시 뜬 횟수</span></div>{{end}}
+    {{if .Cert}}<div class="tile{{if .CertWarn}} warn{{end}}"><b>{{.Cert}}</b><span>인증서</span></div>{{end}}
+  </div>
+  {{end}}
+  {{if .Charts}}
+  <div class="tiles" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))">
+    {{range .Charts}}
+    <div class="tile"><span>{{.Title}} · 지금 {{.Now}} · 최고 {{.Peak}}</span>
+      <svg class="spark big" viewBox="0 0 120 28" preserveAspectRatio="none" role="img" aria-label="{{.Title}} 최근 1시간 추이"><polyline points="{{.Points}}"/></svg></div>
+    {{end}}
+  </div>
+  <p class="hint">그래프는 최근 1시간이고 왼쪽이 과거입니다. 세로 눈금은 그 시간 안의 최고값에 맞춥니다. 콘솔을 재시작하면 지워집니다.</p>
+  {{else}}<p class="hint">아직 쌓인 기록이 없습니다. 요청이 들어오면 추이가 나타납니다.</p>{{end}}
+  {{if .Codes}}
+  <section class="card">
+    <header><h2>응답 코드별 요청 수</h2></header>
+    <div class="scroll"><table>
+      <tr><th>코드</th><th>누적 요청</th></tr>
+      {{range .Codes}}<tr><td><b>{{.Code}}</b></td><td class="num">{{printf "%.0f" .N}}</td></tr>{{end}}
+    </table></div>
+  </section>
+  {{end}}
+  {{if .A.Mine}}
+  {{if .TopIPs}}
+  <section class="card">
+    <header><h2>요청이 많은 IP</h2></header>
+    <div class="scroll"><table>
+      <tr><th>IP</th><th>요청 수</th></tr>
+      {{range .TopIPs}}<tr><td><b>{{.IP}}</b></td><td class="num">{{.N}}</td></tr>{{end}}
+    </table></div>
+  </section>
+  {{end}}
+  <section class="card">
+    <header><h2>최근 접속 기록 (100건)</h2></header>
+    {{if .Hits}}
+    <div class="scroll" style="max-height: 420px; overflow: auto"><table>
+      <tr><th>시각</th><th>IP</th><th>요청</th><th>응답</th><th>걸린 시간</th></tr>
+      {{range .Hits}}<tr><td class="num">{{.Time}}</td><td>{{.IP}}</td><td style="word-break: break-all">{{.Method}} {{.Path}}</td><td class="num">{{.Code}}</td><td class="num">{{.Ms}} ms</td></tr>{{end}}
+    </table></div>
+    {{else}}<div class="body muted">아직 접속 기록이 없습니다.</div>{{end}}
+  </section>
+  <p class="hint">접속 기록은 프록시 로그의 최근 5000줄에서 고르며, "요청이 많은 IP"는 그 안의 이 앱 요청(최대 1000건)을 셉니다. 프록시 로그는 20MB까지만 보관합니다. 콘솔의 상태 확인 요청은 빼고 보여 줍니다.</p>
+  <section class="card"><header><h2>최근 로그 (100줄)</h2></header><pre class="logs" tabindex="0">{{if .Logs}}{{.Logs}}{{else}}아직 로그가 없습니다.{{end}}</pre></section>
+  {{end}}
   {{end}}
 
   {{if eq .View "logs"}}

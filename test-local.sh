@@ -98,6 +98,13 @@ for a in hello built ext; do
   for _ in $(seq 20); do reach $a && continue 2; sleep 3; done
   fail "$a 앱에 접속되지 않습니다."
 done
+$D/app access built | grep -q '"GET / ' || fail "접속 기록에 앱 요청이 나오지 않습니다."
+$D/app deploy built traefik/whoami:v1.10 --replace --allow 192.0.2.0/24 2>/dev/null
+for _ in $(seq 10); do [ "$(dc run --rm test -s -o /dev/null -w '%{http_code}' --cacert /root_ca.crt "https://built.$DOMAIN" 2>/dev/null)" = 403 ] && blocked=1 && break; sleep 2; done
+[ -n "${blocked:-}" ] || fail "허용 목록 밖의 IP가 막히지 않습니다."
+$D/app deploy built traefik/whoami:v1.10 --replace --allow 172.30.53.0/24 2>/dev/null
+for _ in $(seq 10); do reach built && allowed=1 && break; sleep 2; done
+[ -n "${allowed:-}" ] || fail "허용 목록 안의 IP가 접속되지 않습니다."
 $D/app stats | grep -q '^built' || fail "stats에 실행 중인 앱이 나오지 않습니다."
 $D/app restart built 2>/dev/null
 $D/app remove hello
@@ -121,7 +128,7 @@ web "
   \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 \$u/deploy | grep -q '배포했습니다' || { echo '이미지 배포 실패'; exit 1; }
   \$c -F name=webzip -F kind=upload -F file=@/web.zip \$u/deploy | grep -q '배포했습니다' || { echo 'zip 배포 실패'; exit 1; }
   \$c -F name=webext -F kind=proxy -F target=172.30.53.20:80 \$u/deploy | grep -q '배포했습니다' || { echo 'IP:포트 연결 실패'; exit 1; }
-  for p in /new /monitor /account /apps/webimg/logs; do
+  for p in /new /monitor /monitor/webimg /monitor/webext /account /apps/webimg/logs; do
     [ \$(\$c -o /dev/null -w '%{http_code}' \$u\$p) = 200 ] || { echo \"\$p 화면이 열리지 않음\"; exit 1; }
   done
   \$c \$u/monitor > /tmp/m
@@ -129,6 +136,9 @@ web "
     grep -q \"\$w\" /tmp/m || { echo \"모니터링에 '\$w' 가 나오지 않음\"; exit 1; }
   done
   \$c -X POST \$u/apps/webimg/restart | grep -q '재시작했습니다' || { echo '재시작 실패'; exit 1; }
+  \$c -o /dev/null https://webimg.$DOMAIN/hello-access
+  \$c \$u/monitor/webimg | grep -q '/hello-access' || { echo '상세 화면에 접속 기록이 없음'; exit 1; }
+  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 -F allow=nope \$u/deploy | grep -q 'CIDR 형식' || { echo '잘못된 허용 대역이 거부되지 않음'; exit 1; }
   \$c \$u/apps/webext/edit | grep -q 'value=\"172.30.53.20:80\"' || { echo '수정 화면에 이전 값이 없음'; exit 1; }
   \$c \$u/apps/built/edit | grep -q 'built 수정' || { echo '관리자가 명령줄로 올린 앱을 관리하지 못함'; exit 1; }
   \$c -F name=dead -F kind=proxy -F target=172.30.53.20:9 \$u/deploy >/dev/null

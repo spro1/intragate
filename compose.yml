@@ -33,6 +33,10 @@ services:
       # 앱별 요청 통계. 8080 포트는 호스트에 열지 않고 콘솔만 내부 네트워크로 읽는다.
       TRAEFIK_METRICS_PROMETHEUS: "true"
       TRAEFIK_METRICS_PROMETHEUS_ADDROUTERSLABELS: "true"
+      # 접근 로그(접속자 IP, 주소, 응답 코드). 컨테이너 로그로 나가고 콘솔이 앱별로 골라 보여 준다.
+      TRAEFIK_ACCESSLOG: "true"
+    logging: # 접근 로그가 끝없이 쌓이지 않게 크기로 보관량을 제한한다.
+      options: { max-size: "20m" }
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     ports:

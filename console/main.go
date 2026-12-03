@@ -189,7 +189,9 @@ var probeClient = &http.Client{
 }
 
 func probe(app string) bool {
-	resp, err := probeClient.Get("https://" + app + "." + os.Getenv("DOMAIN") + "/")
+	req, _ := http.NewRequest("GET", "https://"+app+"."+os.Getenv("DOMAIN")+"/", nil)
+	req.Header.Set("User-Agent", "console-health") // ./app access가 이 이름으로 접속 기록에서 뺀다.
+	resp, err := probeClient.Do(req)
 	if err != nil {
 		return false
 	}
@@ -221,9 +223,11 @@ type appRow struct {
 // traffic은 프록시(Traefik)가 센 앱별 누적값과, 콘솔이 10초마다 재서 만든 분당 요청 기록이다.
 type traffic struct {
 	Req, Err4, Err5, Bytes, durSum float64
-	RPM                            float64   // 가장 최근의 분당 요청 수
-	hist                           []float64 // 분당 요청 수, 최근 10분
-	errHist                        []float64 // 분당 5xx 수, 최근 10분
+	RPM                            float64            // 가장 최근의 분당 요청 수
+	hist                           []float64          // 분당 요청 수, 최근 1시간
+	errHist                        []float64          // 분당 5xx 수, 최근 1시간
+	msHist                         []float64          // 구간별 평균 응답 시간(ms), 최근 1시간
+	Codes                          map[string]float64 // 응답 코드별 누적 요청 수
 }
 
 // errPct는 최근 5분 동안 5xx로 끝난 요청의 비율(%)이다.
@@ -260,23 +264,103 @@ func (t *traffic) Size() string {
 	}
 }
 
-// Spark는 분당 요청 기록을 120x28 SVG 꺾은선의 좌표로 바꾼다.
-func (t *traffic) Spark() string {
+func (t *traffic) Spark() string { return spark(t.hist) }
+
+// spark는 기록을 120x28 SVG 꺾은선의 좌표로 바꾼다.
+func spark(hist []float64) string {
 	peak := 1.0
-	for _, v := range t.hist {
+	for _, v := range hist {
 		peak = max(peak, v)
 	}
 	var b strings.Builder
-	for i, v := range t.hist {
-		fmt.Fprintf(&b, "%.1f,%.1f ", float64(i)*120/float64(max(len(t.hist)-1, 1)), 26-v/peak*24)
+	for i, v := range hist {
+		fmt.Fprintf(&b, "%.1f,%.1f ", float64(i)*120/float64(max(len(hist)-1, 1)), 26-v/peak*24)
 	}
 	return b.String()
+}
+
+// keep은 기록 끝에 v를 붙이고 최근 n개만 남긴다.
+func keep(hist []float64, v float64, n int) []float64 {
+	hist = append(hist, v)
+	return hist[max(len(hist)-n, 0):]
+}
+
+// chart는 상세 화면의 추이 그래프 하나다.
+type chart struct{ Title, Now, Peak, Points string }
+
+func newChart(title, unit string, hist []float64) chart {
+	var last, peak float64
+	for _, v := range hist {
+		last, peak = v, max(peak, v)
+	}
+	return chart{title, fmt.Sprintf("%.1f%s", last, unit), fmt.Sprintf("%.1f%s", peak, unit), spark(hist)}
+}
+
+// hit은 접근 로그 한 줄이다.
+type hit struct{ Time, IP, Method, Path, Code, Ms string }
+
+type ipCount struct {
+	IP string
+	N  int
+}
+
+// 예: 10.0.0.5 - - [03/Dec/2026:10:00:00 +0000] "GET /a HTTP/2.0" 200 12 "-" "curl/8" 7 "websecure-shop@docker" "http://172.18.0.5:80" 3ms
+var hitRe = regexp.MustCompile(`^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+)[^"]*" (\d+) .* (\d+)ms$`)
+
+// parseAccess는 접근 로그를 최근 100건(새것부터)과 요청이 많은 IP 10개로 바꾼다.
+func parseAccess(out string) (hits []hit, top []ipCount) {
+	n := map[string]int{}
+	for _, line := range strings.Split(out, "\n") {
+		m := hitRe.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil {
+			continue
+		}
+		when := m[2]
+		if t, err := time.Parse("02/Jan/2006:15:04:05 -0700", when); err == nil {
+			when = t.Local().Format("01-02 15:04:05")
+		}
+		hits = append(hits, hit{when, m[1], m[3], m[4], m[5], m[6]})
+		n[m[1]]++
+	}
+	for ip, c := range n {
+		top = append(top, ipCount{ip, c})
+	}
+	sort.Slice(top, func(i, j int) bool { return top[i].N > top[j].N || top[i].N == top[j].N && top[i].IP < top[j].IP })
+	hits, top = hits[max(len(hits)-100, 0):], top[:min(len(top), 10)]
+	for i, j := 0, len(hits)-1; i < j; i, j = i+1, j-1 {
+		hits[i], hits[j] = hits[j], hits[i]
+	}
+	return
+}
+
+// usage는 앱의 CPU(%)와 메모리(MiB) 기록이다. 30초마다 재서 최근 1시간을 둔다.
+type usage struct{ cpu, mem []float64 }
+
+var usages = map[string]*usage{} // trafficMu가 보호한다.
+
+func sampleUsage() {
+	out, _ := runApp(nil, "stats")
+	trafficMu.Lock()
+	defer trafficMu.Unlock()
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(line, "\t")
+		if len(f) != 5 {
+			continue
+		}
+		u := usages[f[0]]
+		if u == nil {
+			u = &usage{}
+			usages[f[0]] = u
+		}
+		c, _ := strconv.ParseFloat(strings.TrimSuffix(f[1], "%"), 64)
+		u.cpu, u.mem = keep(u.cpu, c, 120), keep(u.mem, memMiB(f[2]), 120)
+	}
 }
 
 var (
 	metricRe  = regexp.MustCompile(`^traefik_router_(requests_total|request_duration_seconds_sum|responses_bytes_total)\{(.*)\} (\S+)$`)
 	routerRe  = regexp.MustCompile(`router="([^"@]+)@`)
-	codeRe    = regexp.MustCompile(`code="(\d)`)
+	codeRe    = regexp.MustCompile(`code="(\d+)"`)
 	trafficMu sync.Mutex
 	traffics  = map[string]*traffic{}
 )
@@ -299,16 +383,20 @@ func sample(url string, dt time.Duration) {
 		v, _ := strconv.ParseFloat(m[3], 64)
 		t := now[r[1]]
 		if t == nil {
-			t = &traffic{}
+			t = &traffic{Codes: map[string]float64{}}
 			now[r[1]] = t
 		}
 		switch m[1] {
 		case "requests_total":
 			t.Req += v
-			if c := codeRe.FindStringSubmatch(m[2]); c != nil && c[1] == "4" {
-				t.Err4 += v
-			} else if c != nil && c[1] == "5" {
-				t.Err5 += v
+			if c := codeRe.FindStringSubmatch(m[2]); c != nil {
+				t.Codes[c[1]] += v
+				switch c[1][0] {
+				case '4':
+					t.Err4 += v
+				case '5':
+					t.Err5 += v
+				}
 			}
 		case "request_duration_seconds_sum":
 			t.durSum += v
@@ -321,11 +409,13 @@ func sample(url string, dt time.Duration) {
 	for name, t := range now {
 		if old := traffics[name]; old != nil {
 			t.RPM = max(t.Req-old.Req, 0) / dt.Minutes()
-			t.hist = append(old.hist, t.RPM)
-			t.errHist = append(old.errHist, max(t.Err5-old.Err5, 0)/dt.Minutes())
-			if len(t.hist) > 60 {
-				t.hist, t.errHist = t.hist[1:], t.errHist[1:]
+			ms := 0.0
+			if d := t.Req - old.Req; d > 0 {
+				ms = max(t.durSum-old.durSum, 0) / d * 1000
 			}
+			t.hist = keep(old.hist, t.RPM, 360)
+			t.errHist = keep(old.errHist, max(t.Err5-old.Err5, 0)/dt.Minutes(), 360)
+			t.msHist = keep(old.msHist, ms, 360)
 		}
 		traffics[name] = t
 	}
@@ -628,7 +718,7 @@ func deploy(w http.ResponseWriter, r *http.Request, name string, u user) {
 	}
 	defer r.MultipartForm.RemoveAll()
 	val := func(k string) string { return strings.TrimSpace(r.FormValue(k)) }
-	for _, k := range []string{"name", "kind", "target", "git", "branch", "image", "port"} {
+	for _, k := range []string{"name", "kind", "target", "git", "branch", "image", "port", "allow"} {
 		form[k] = val(k)
 	}
 	form["env"] = r.FormValue("env")
@@ -702,6 +792,15 @@ func deploy(w http.ResponseWriter, r *http.Request, name string, u user) {
 	}
 	if p := val("port"); p != "" {
 		args = append(args, "--port", p)
+	}
+	if allow := strings.FieldsFunc(val("allow"), func(r rune) bool { return r == ',' || r == ' ' || r == '\n' || r == '\r' }); len(allow) > 0 {
+		for _, a := range allow {
+			if _, _, err := net.ParseCIDR(a); err != nil && net.ParseIP(a) == nil {
+				fail("접속 허용 대역은 IP나 CIDR 형식입니다. 예: 10.0.0.0/8, 192.168.1.7", "")
+				return
+			}
+		}
+		args = append(args, "--allow", strings.Join(allow, ","))
 	}
 	for _, line := range strings.Split(r.FormValue("env"), "\n") {
 		if line = strings.TrimSpace(line); line == "" {
@@ -787,6 +886,12 @@ func main() {
 			time.Sleep(every)
 		}
 	}()
+	go func() {
+		for {
+			sampleUsage()
+			time.Sleep(30 * time.Second)
+		}
+	}()
 
 	mux := http.NewServeMux()
 	view := func(v string) handler {
@@ -868,6 +973,49 @@ func main() {
 	}))
 	mux.HandleFunc("GET /new", authed(view("new")))
 	mux.HandleFunc("GET /monitor", authed(view("monitor")))
+	// 앱 하나의 상세 모니터링. 수치는 로그인한 누구나 보고, 로그는 관리할 수 있는 사람만 본다.
+	mux.HandleFunc("GET /monitor/{app}", authed(func(w http.ResponseWriter, r *http.Request, name string, u user) {
+		rows := listApps(name, u)
+		i := 0
+		for i < len(rows) && rows[i].Name != r.PathValue("app") {
+			i++
+		}
+		if i == len(rows) {
+			http.NotFound(w, r)
+			return
+		}
+		one := rows[i : i+1]
+		addHealth(one)
+		addStats(one)
+		addCerts(one)
+		a := one[0]
+		var charts []chart
+		type code struct {
+			Code string
+			N    float64
+		}
+		var codes []code
+		if t := a.T; t != nil {
+			charts = append(charts, newChart("분당 요청", " /분", t.hist), newChart("분당 서버 오류(5xx)", " /분", t.errHist),
+				newChart("평균 응답 시간", " ms", t.msHist))
+			for c, n := range t.Codes {
+				codes = append(codes, code{c, n})
+			}
+			sort.Slice(codes, func(i, j int) bool { return codes[i].Code < codes[j].Code })
+		}
+		trafficMu.Lock()
+		if us := usages[a.Name]; us != nil {
+			charts = append(charts, newChart("CPU", "%", us.cpu), newChart("메모리", " MiB", us.mem))
+		}
+		trafficMu.Unlock()
+		extra := map[string]any{"A": a, "Charts": charts, "Codes": codes, "Now": time.Now().Format("15:04:05")}
+		if a.Mine {
+			extra["Logs"], _ = runApp(nil, "logs", a.Name)
+			out, _ := runApp(nil, "access", a.Name)
+			extra["Hits"], extra["TopIPs"] = parseAccess(out)
+		}
+		render(w, r, "detail", "", "", extra)
+	}))
 	mux.HandleFunc("POST /deploy", authed(deploy))
 	mux.HandleFunc("GET /apps/{app}/logs", managed(func(w http.ResponseWriter, r *http.Request, app, _ string) {
 		out, _ := runApp(nil, "logs", app)
