@@ -22,6 +22,14 @@ RUN git clone --depth 1 -b v${STEP_VERSION} https://github.com/smallstep/certifi
 RUN git clone --depth 1 -b v${STEP_VERSION} https://github.com/smallstep/cli /cli \
  && cd /cli && go get ${PATCHES} && go mod tidy \
  && go build -trimpath -ldflags "-s -w -X main.Version=${STEP_VERSION}" -o /out/step ./cmd/step
+# License texts of every module compiled into the binaries, for redistribution (Apache-2.0, MIT, BSD, MPL-2.0).
+RUN for p in /ca:./cmd/step-ca /cli:./cmd/step; do (cd ${p%%:*} \
+      && go list -deps -f '{{with .Module}}{{.Path}}@{{.Version}} {{.Dir}}{{end}}' ${p##*:} | sort -u); done | sort -u \
+    | while read -r mod dir; do \
+        d=/out/licenses/${mod%@}; mkdir -p "$d"; \
+        for f in "$dir"/LICENSE* "$dir"/LICENCE* "$dir"/COPYING* "$dir"/NOTICE*; do [ ! -f "$f" ] || cp "$f" "$d"/; done; \
+        [ -n "$(ls "$d")" ] || { echo "no license file: $mod" >&2; exit 1; }; \
+      done
 
 FROM alpine:3
 ENV STEP="/home/step" STEPPATH="/home/step" \
@@ -30,6 +38,10 @@ RUN apk upgrade --no-cache && apk add --no-cache bash curl tzdata jq \
  && addgroup -g 1000 step && adduser -D -u 1000 -G step step && chown step:step /home/step
 COPY --from=build /out/step /out/step-ca /usr/local/bin/
 COPY --from=build /out/entrypoint.sh /entrypoint.sh
+COPY --from=build /out/licenses /usr/share/licenses/step-ca
+COPY NOTICE /usr/share/licenses/step-ca/NOTICE
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.description="smallstep step-ca rebuilt with patched dependencies, for intragate"
 USER step
 WORKDIR /home/step
 VOLUME ["/home/step"]

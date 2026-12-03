@@ -1,0 +1,15 @@
+This image contains third-party software. It is redistributed unmodified,
+except that some Go dependencies are upgraded to newer upstream releases.
+
+step-ca and step (Apache-2.0), Smallstep Labs, Inc.
+  Source: https://github.com/smallstep/certificates and https://github.com/smallstep/cli
+  Build recipe and patched versions: https://github.com/spro1/intragate/tree/main/images/step-ca
+
+Go modules compiled into /usr/local/bin/step-ca and /usr/local/bin/step:
+  License texts are in the folders next to this file, one per module and version.
+  Modules under MPL-2.0 are unmodified. Their source is available from the
+  Go module proxy (https://proxy.golang.org) at the versions named here.
+
+Alpine Linux packages (including bash and busybox under GPL):
+  Source for every package version: https://gitlab.alpinelinux.org/alpine/aports
+  List the installed versions with: apk info -v
