@@ -5,7 +5,7 @@ services:
   # 내장 DNS. DNS_MODE=external이면 dns 프로필이 꺼져 뜨지 않는다.
   coredns:
     profiles: [dns]
-    image: coredns/coredns:1.12.0
+    image: coredns/coredns:1.15.0
     command: -conf /Corefile
     environment:
       DOMAIN: ${DOMAIN}
@@ -20,7 +20,8 @@ services:
 
   # 설정은 전부 환경변수로 둔다. compose 조각끼리 병합되는 것은 environment뿐이다.
   traefik:
-    image: traefik:v3.6
+    build: ./images/traefik # 공식 이미지 + Alpine 보안 업데이트
+    image: intragate/traefik
     environment:
       TRAEFIK_ENTRYPOINTS_WEB_ADDRESS: ":80"
       TRAEFIK_ENTRYPOINTS_WEB_HTTP_REDIRECTIONS_ENTRYPOINT_TO: websecure
@@ -46,7 +47,7 @@ services:
 
   # 동작 확인용 앱. 온보딩 스크립트가 마지막에 이 주소를 호출한다.
   whoami:
-    image: traefik/whoami:v1.10
+    image: traefik/whoami:v1.12
     labels:
       - traefik.enable=true
       - traefik.http.routers.whoami.rule=Host(`whoami.${DOMAIN}`)

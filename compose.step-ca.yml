@@ -1,7 +1,8 @@
 # TLS_MODE=step-ca: 사내 ACME 서버를 함께 띄운다.
 services:
   step-ca:
-    image: smallstep/step-ca:0.28.4
+    build: ./images/step-ca # 공식 이미지 + Alpine 보안 업데이트
+    image: intragate/step-ca
     volumes:
       - ./step:/home/step
     dns: ["${DNS1}", "${DNS2}"] # HTTP-01 검증 때 앱 도메인을 풀 수 있어야 한다.

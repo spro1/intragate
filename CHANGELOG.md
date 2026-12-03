@@ -4,6 +4,18 @@ Notable changes per release. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
+### Security
+
+- step-ca 0.28.4 → 0.30.2: fixes CVE-2026-30836 (unauthenticated certificate issuance) and CVE-2025-44005. **Upgrade if you use `TLS_MODE=step-ca`.**
+- Traefik v3.6 → v3.8 (CVE-2026-88007), CoreDNS 1.12.0 → 1.15.0 (gRPC CVE-2026-33186, Go `crypto/tls` CVE-2025-68121)
+- Console image: Go 1.27 and Docker 29 CLI
+- Traefik, step-ca and the console are now built on the server from the official image plus current Alpine security updates (`images/`), so OS package fixes do not wait for upstream rebuilds
+- whoami v1.10 → v1.12, curl 8.11.1 → 8.23.0 (test only)
+
+To upgrade a running server: copy the new compose files, `console/` and `images/` to the server, then `sudo docker compose up -d --build`. The server needs access to the Alpine package mirror while building, as it already does for the console.
+
 ## [0.1.0] - 2026-12-03
 
 First public release.
@@ -24,5 +36,6 @@ First public release.
 
 - Renamed internal names from `private-apps` to `intragate`: Docker network, console image, `intragate.target` label, CA mount path `/etc/intragate` in apps, PC setup file names. Deployments made before this release must redeploy their apps and rerun PC onboarding. The Linux uninstall removes files under both names.
 
-[Unreleased]: https://github.com/spro1/intragate/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/spro1/intragate/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/spro1/intragate/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/spro1/intragate/releases/tag/v0.1.0

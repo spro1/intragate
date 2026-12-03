@@ -216,7 +216,7 @@ COMPOSE_FILE=$files
 COMPOSE_PROFILES=$profiles
 EOF
 cp Corefile compose*.yml app $D/
-cp -R console $D/
+cp -R console images $D/
 rm -f $D/compose.local.yml
 
 # 앱 컨테이너 공통 설정: 우리 DNS를 쓰고, 사설 CA가 있으면 런타임별 신뢰 설정을 넣는다.

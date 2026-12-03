@@ -25,7 +25,7 @@ rm -rf $W
 [ "${1:-}" != down ] || exit 0
 
 mkdir $W
-cp -R setup.sh compose*.yml Corefile onboarding app console $W/
+cp -R setup.sh compose*.yml Corefile onboarding app console images $W/
 export DOMAIN=${DOMAIN:-apps.custom.internal} TLS_MODE=${TLS_MODE:-step-ca} DNS_MODE=builtin
 export EDGE_IP=172.30.53.10 DNS1=172.30.53.53 DNS2=172.30.53.53 UPSTREAM_DNS=1.1.1.1 ROOT_PW=local-test-only
 local_files=compose.local.yml
@@ -87,22 +87,22 @@ fi
 # 배포 도구: 이미지 배포, tar 빌드 배포, 이름 중복 거부, 목록, 삭제.
 reach() { dc run --rm test -fsS --max-time 10 -o /dev/null -w "PC → $1: %{http_code}\n" --cacert /root_ca.crt "https://$1.$DOMAIN" 2>/dev/null; }
 fail() { echo "실패: $*" >&2; exit 1; }
-$D/app deploy hello traefik/whoami:v1.10 2>/dev/null
-printf 'FROM traefik/whoami:v1.10\n' > $W/Dockerfile
+$D/app deploy hello traefik/whoami:v1.12 2>/dev/null
+printf 'FROM traefik/whoami:v1.12\n' > $W/Dockerfile
 tar -cf - -C $W Dockerfile | $D/app deploy built - -e 'GREETING=it'"'"'s $HOME' 2>/dev/null
 $D/app deploy ext 172.30.53.20:80 2>/dev/null
-! $D/app deploy hello traefik/whoami:v1.10 2>/dev/null || fail "중복 이름이 거부되지 않았습니다."
-! $D/app deploy whoami traefik/whoami:v1.10 2>/dev/null || fail "예약된 이름이 거부되지 않았습니다."
+! $D/app deploy hello traefik/whoami:v1.12 2>/dev/null || fail "중복 이름이 거부되지 않았습니다."
+! $D/app deploy whoami traefik/whoami:v1.12 2>/dev/null || fail "예약된 이름이 거부되지 않았습니다."
 $D/app list
 for a in hello built ext; do
   for _ in $(seq 20); do reach $a && continue 2; sleep 3; done
   fail "$a 앱에 접속되지 않습니다."
 done
 $D/app access built | grep -q '"GET / ' || fail "접속 기록에 앱 요청이 나오지 않습니다."
-$D/app deploy built traefik/whoami:v1.10 --replace --allow 192.0.2.0/24 2>/dev/null
+$D/app deploy built traefik/whoami:v1.12 --replace --allow 192.0.2.0/24 2>/dev/null
 for _ in $(seq 10); do [ "$(dc run --rm test -s -o /dev/null -w '%{http_code}' --cacert /root_ca.crt "https://built.$DOMAIN" 2>/dev/null)" = 403 ] && blocked=1 && break; sleep 2; done
 [ -n "${blocked:-}" ] || fail "허용 목록 밖의 IP가 막히지 않습니다."
-$D/app deploy built traefik/whoami:v1.10 --replace --allow 172.30.53.0/24 2>/dev/null
+$D/app deploy built traefik/whoami:v1.12 --replace --allow 172.30.53.0/24 2>/dev/null
 for _ in $(seq 10); do reach built && allowed=1 && break; sleep 2; done
 [ -n "${allowed:-}" ] || fail "허용 목록 안의 IP가 접속되지 않습니다."
 $D/app stats | grep -q '^built' || fail "stats에 실행 중인 앱이 나오지 않습니다."
@@ -113,7 +113,7 @@ $D/app remove hello
 # 웹 콘솔: 로그인 → 이미지 배포 → zip 업로드 배포 → 다른 사용자가 남의 앱을 못 건드리는지.
 pw=$(dc logs console 2>/dev/null | sed -n 's/.*비밀번호: \([0-9a-f]*\).*/\1/p' | head -1)
 [ -n "$pw" ] || fail "콘솔 로그에서 초기 관리자 비밀번호를 찾지 못했습니다."
-printf 'FROM traefik/whoami:v1.10\n' > $D/Dockerfile
+printf 'FROM traefik/whoami:v1.12\n' > $D/Dockerfile
 (cd $D && rm -rf webzip && mkdir webzip && cp Dockerfile webzip/ && zip -qr web.zip webzip && rm -rf webzip Dockerfile)
 web() { dc run --rm -v "$PWD/$D/web.zip:/web.zip:ro" --entrypoint sh test -c "$1" 2>/dev/null; }
 web "
@@ -125,7 +125,7 @@ web "
   curl -fsS --max-time 10 http://172.30.53.10/onboard/macos | grep -q \"DOMAIN='$DOMAIN'\" || { echo 'http로 온보딩 스크립트를 받지 못함'; exit 1; }
   [ \$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'Host: whoami.$DOMAIN' http://172.30.53.10/) = 301 ] || { echo 'http가 https로 넘어가지 않음'; exit 1; }
   \$c -o /dev/null -d user=admin -d password=$pw \$u/login
-  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 \$u/deploy | grep -q '배포했습니다' || { echo '이미지 배포 실패'; exit 1; }
+  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.12 \$u/deploy | grep -q '배포했습니다' || { echo '이미지 배포 실패'; exit 1; }
   \$c -F name=webzip -F kind=upload -F file=@/web.zip \$u/deploy | grep -q '배포했습니다' || { echo 'zip 배포 실패'; exit 1; }
   \$c -F name=webext -F kind=proxy -F target=172.30.53.20:80 \$u/deploy | grep -q '배포했습니다' || { echo 'IP:포트 연결 실패'; exit 1; }
   for p in /new /monitor /monitor/webimg /monitor/webext /account /apps/webimg/logs; do
@@ -138,7 +138,7 @@ web "
   \$c -X POST \$u/apps/webimg/restart | grep -q '재시작했습니다' || { echo '재시작 실패'; exit 1; }
   \$c -o /dev/null https://webimg.$DOMAIN/hello-access
   \$c \$u/monitor/webimg | grep -q '/hello-access' || { echo '상세 화면에 접속 기록이 없음'; exit 1; }
-  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 -F allow=nope \$u/deploy | grep -q 'CIDR 형식' || { echo '잘못된 허용 대역이 거부되지 않음'; exit 1; }
+  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.12 -F allow=nope \$u/deploy | grep -q 'CIDR 형식' || { echo '잘못된 허용 대역이 거부되지 않음'; exit 1; }
   \$c \$u/apps/webext/edit | grep -q 'value=\"172.30.53.20:80\"' || { echo '수정 화면에 이전 값이 없음'; exit 1; }
   curl -sS --cacert /root_ca.crt \$u/login | grep -q 'Log in' || { echo '영어 화면이 나오지 않음'; exit 1; }
   \$c \$u/apps/built/edit | grep -q 'built 수정' || { echo '관리자가 명령줄로 올린 앱을 관리하지 못함'; exit 1; }
@@ -148,7 +148,7 @@ web "
   \$c -d password=dev1-password \$u/users/dev1/password | grep -q '비밀번호를 바꿨습니다' || { echo '비밀번호 재설정 실패'; exit 1; }
   \$c -o /dev/null -X POST \$u/logout
   \$c -o /dev/null -d user=dev1 -d password=dev1-password \$u/login
-  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.10 \$u/deploy | grep -q '다른 사용자의 앱' || { echo '남의 앱 교체가 막히지 않음'; exit 1; }
+  \$c -F name=webimg -F kind=image -F image=traefik/whoami:v1.12 \$u/deploy | grep -q '다른 사용자의 앱' || { echo '남의 앱 교체가 막히지 않음'; exit 1; }
   [ \$(\$c -o /dev/null -w '%{http_code}' -X POST \$u/apps/webimg/remove) = 403 ] || { echo '남의 앱 삭제가 막히지 않음'; exit 1; }
   [ \$(\$c -o /dev/null -w '%{http_code}' \$u/users) = 403 ] || { echo '개발자가 사용자 관리에 접근됨'; exit 1; }
   echo '콘솔: 포털, 온보딩 내려받기, 로그인, 배포 3종, 수정, 응답 없음 표시, 모니터링, 재시작, 비밀번호 재설정, 권한 분리 확인'
