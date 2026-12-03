@@ -1,13 +1,14 @@
 # TLS_MODE=step-ca: 사내 ACME 서버를 함께 띄운다.
 services:
   step-ca:
-    build: ./images/step-ca # 공식 이미지 + Alpine 보안 업데이트
-    image: intragate/step-ca
+    # 최신 Go와 패치된 라이브러리로 다시 빌드한 이미지(images/step-ca). CI가 매주 다시 빌드해 올린다.
+    image: ghcr.io/spro1/intragate-step-ca:0.30.2
     volumes:
       - ./step:/home/step
     dns: ["${DNS1}", "${DNS2}"] # HTTP-01 검증 때 앱 도메인을 풀 수 있어야 한다.
     ports:
       - "${EDGE_IP}:9000:9000"
+    extra_hosts: ["ca.${DOMAIN}:127.0.0.1"] # 헬스체크가 자기 자신을 이 이름(인증서 이름)으로 부른다.
     networks:
       default:
         aliases: ["ca.${DOMAIN}"] # Traefik이 DNS 없이 CA를 찾는다.

@@ -172,6 +172,16 @@ EOF
   }
 }
 EOF
+  # step ca init이 만드는 파일. 컨테이너의 헬스체크(step ca health)가 읽는다.
+  local fp; fp=$(openssl x509 -in $root_crt -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr 'A-F' 'a-f')
+  cat > $S/config/defaults.json <<EOF
+{
+  "ca-url": "https://ca.$DOMAIN:9000",
+  "ca-config": "/home/step/config/ca.json",
+  "fingerprint": "$fp",
+  "root": "/home/step/certs/root_ca.crt"
+}
+EOF
 }
 
 files=compose.yml:compose.console.yml

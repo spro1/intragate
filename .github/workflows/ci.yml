@@ -23,4 +23,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      # Test this PR's step-ca image instead of the published one.
+      - run: |
+          docker build -t "$(sed -n 's/^ *image: *//p' compose.step-ca.yml)" images/step-ca
       - run: ./test-local.sh

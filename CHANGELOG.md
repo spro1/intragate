@@ -4,6 +4,19 @@ Notable changes per release. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
+### Security
+
+- step-ca and the `step` CLI are now rebuilt from source (`images/step-ca`) with Go 1.27 and patched libraries (`x/crypto`, `x/net`, gRPC, go-jose, pgx, compress) and published as `ghcr.io/spro1/intragate-step-ca`. Known HIGH and CRITICAL findings drop from 212 in the official 0.30.2 image to 1, which has no fix released yet (go-jose v3, CVE-2026-116587). CI rebuilds the image weekly to pick up Go and Alpine fixes.
+- The image behaves like the official one: same entrypoint (including `DOCKER_STEPCA_INIT_*` auto-init), healthcheck, `/home/step` volume and low-port capability. Only the KMS plugin (cloud KMS and HSM keys) is left out.
+
+### Fixed
+
+- The step-ca healthcheck failed in this setup because `config/defaults.json` was missing. `setup.sh` now writes it, and the container resolves `ca.<domain>` to itself. Existing installs: rerun `setup.sh`, or create the file by hand as `setup.sh` does.
+
+To upgrade: copy the new `compose.step-ca.yml` to the server and run `sudo docker compose up -d`. Air-gapped installs need `ghcr.io/spro1/intragate-step-ca` in their registry mirror.
+
 ## [0.1.1] - 2026-12-03
 
 ### Security
@@ -36,6 +49,7 @@ First public release.
 
 - Renamed internal names from `private-apps` to `intragate`: Docker network, console image, `intragate.target` label, CA mount path `/etc/intragate` in apps, PC setup file names. Deployments made before this release must redeploy their apps and rerun PC onboarding. The Linux uninstall removes files under both names.
 
-[Unreleased]: https://github.com/spro1/intragate/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/spro1/intragate/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/spro1/intragate/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/spro1/intragate/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/spro1/intragate/releases/tag/v0.1.0
