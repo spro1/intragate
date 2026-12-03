@@ -9,7 +9,7 @@ jobs:
   lint-unit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: console/go.mod
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # Test this PR's step-ca image instead of the published one.
       - run: |
           docker build -t "$(sed -n 's/^ *image: *//p' compose.step-ca.yml)" images/step-ca

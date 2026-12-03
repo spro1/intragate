@@ -18,7 +18,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       # Images live in docs/ for the README; copy them instead of keeping two copies.
       - run: mkdir -p _site/img && cp -R site/. _site/ && cp docs/*.png _site/img/
       - uses: actions/upload-pages-artifact@v5
