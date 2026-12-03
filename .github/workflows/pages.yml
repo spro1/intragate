@@ -21,6 +21,6 @@ jobs:
       - uses: actions/checkout@v5
       # Images live in docs/ for the README; copy them instead of keeping two copies.
       - run: mkdir -p _site/img && cp -R site/. _site/ && cp docs/*.png _site/img/
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
       - id: deploy
         uses: actions/deploy-pages@v4
