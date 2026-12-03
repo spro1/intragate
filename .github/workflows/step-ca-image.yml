@@ -13,7 +13,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: ref
         run: |
           echo "image=$(sed -n 's/^ *image: *//p' compose.step-ca.yml)" >> "$GITHUB_OUTPUT"
