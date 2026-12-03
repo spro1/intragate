@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: tls
+    attributes:
+      label: TLS mode
+      options: [step-ca, acme, wildcard, not sure]
+    validations:
+      required: true
+  - type: dropdown
+    id: dns
+    attributes:
+      label: DNS mode
+      options: [builtin, external, not sure]
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Server OS, Docker or Podman version, client OS if it is an onboarding problem.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: For example `docker compose logs --tail 50 traefik console`. Remove domains, IPs and secrets you do not want to share.
+      render: text

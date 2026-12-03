@@ -130,6 +130,10 @@ Coolify, Dokploy, Dokku 같은 셀프 호스팅 PaaS는 배포 기능이 더 강
 - **접속 기록에는 접속자 IP가 들어 있다.** 프록시의 컨테이너 로그(20MB까지)에 남고, 그 앱을 관리할 수 있는 사람에게만 보인다.
 - **IP 허용 목록은 프록시가 실제 접속자 IP를 볼 때만 쓸 수 있다.** 먼저 앱의 최근 접속 기록을 확인한다. 모든 요청이 같은 Docker 내부 주소로 보이면 허용 목록에 기대지 않는다.
 
+## 기여
+
+이슈와 PR을 환영한다. [CONTRIBUTING.md](CONTRIBUTING.md)를 보고, 보안 문제는 [SECURITY.md](SECURITY.md)대로 비공개로 알린다.
+
 ## 라이선스
 
 [MIT](LICENSE)

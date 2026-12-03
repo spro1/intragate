@@ -132,6 +132,10 @@ Also planned: monitoring alerts (chat webhooks), HTTPS services on VMs, a deny l
 - **Access logs contain client IPs.** They are kept in the proxy's container log (capped at 20 MB) and shown only to people who can manage the app.
 - **The IP allowlist depends on the proxy seeing real client IPs.** Check an app's recent requests first. If every request shows the same Docker-internal address, do not rely on the allowlist.
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE)

@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lint-unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: console/go.mod
+          cache: false # no dependencies (no go.sum)
+      - run: go vet ./... && go test ./...
+        working-directory: console
+      # SC1007: `a= b=` is used on purpose to declare empty variables.
+      - run: shellcheck -s bash -S warning -e SC1007 setup.sh app test-local.sh onboarding/*.sh
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./test-local.sh
