@@ -3,16 +3,16 @@ set -euo pipefail
 
 # 되돌리기: bash install-linux.sh uninstall
 if [ "${1:-}" = uninstall ]; then
-  if [ -e /etc/systemd/resolved.conf.d/private-apps.conf ]; then
-    rm -f /etc/systemd/resolved.conf.d/private-apps.conf
-    systemctl restart systemd-resolved
-  fi
-  rm -f /usr/local/share/ca-certificates/private-apps-root.crt /etc/pki/ca-trust/source/anchors/private-apps-root.crt
+  # private-apps는 예전 이름이다. 예전 버전으로 설치한 PC도 지운다.
+  for f in /etc/systemd/resolved.conf.d/{intragate,private-apps}.conf; do
+    [ ! -e "$f" ] || { rm -f "$f"; systemctl restart systemd-resolved; }
+  done
+  rm -f /usr/local/share/ca-certificates/{intragate,private-apps}-root.crt /etc/pki/ca-trust/source/anchors/{intragate,private-apps}-root.crt
   ! command -v update-ca-certificates >/dev/null || update-ca-certificates --fresh >/dev/null
   ! command -v update-ca-trust >/dev/null || update-ca-trust
   # 이 스크립트가 만든 그대로일 때만 Firefox 정책 파일을 지운다.
   ff=/etc/firefox/policies/policies.json
-  ! grep -qx '{"policies":{"Certificates":{"Install":\["[^"]*private-apps-root.crt"\]}}}' "$ff" 2>/dev/null || rm -f "$ff"
+  ! grep -qx '{"policies":{"Certificates":{"Install":\["[^"]*\(intragate\|private-apps\)-root.crt"\]}}}' "$ff" 2>/dev/null || rm -f "$ff"
   echo "제거했습니다: $DOMAIN 의 DNS 설정과 루트 인증서. 브라우저를 다시 시작하세요."
   exit 0
 fi
@@ -21,17 +21,17 @@ if [ -n "$DNS1" ]; then
   systemctl is-active --quiet systemd-resolved ||
     { echo "systemd-resolved가 필요합니다. 다른 리졸버를 쓰면 $DOMAIN 을 $DNS1, $DNS2 로 보내도록 직접 설정하세요." >&2; exit 1; }
   mkdir -p /etc/systemd/resolved.conf.d
-  printf '[Resolve]\nDNS=%s %s\nDomains=~%s\n' "$DNS1" "$DNS2" "$DOMAIN" > /etc/systemd/resolved.conf.d/private-apps.conf
+  printf '[Resolve]\nDNS=%s %s\nDomains=~%s\n' "$DNS1" "$DNS2" "$DOMAIN" > /etc/systemd/resolved.conf.d/intragate.conf
   systemctl restart systemd-resolved
 fi
 
 if [ -n "$ROOT_CA" ]; then
   if command -v update-ca-certificates >/dev/null; then
-    crt=/usr/local/share/ca-certificates/private-apps-root.crt
+    crt=/usr/local/share/ca-certificates/intragate-root.crt
     printf '%s\n' "$ROOT_CA" > "$crt"
     update-ca-certificates
   elif command -v update-ca-trust >/dev/null; then
-    crt=/etc/pki/ca-trust/source/anchors/private-apps-root.crt
+    crt=/etc/pki/ca-trust/source/anchors/intragate-root.crt
     printf '%s\n' "$ROOT_CA" > "$crt"
     update-ca-trust
   else

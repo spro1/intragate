@@ -43,7 +43,7 @@ services:
 
 networks:
   default:
-    name: private-apps-test
+    name: intragate-test
     ipam:
       config:
         - subnet: 172.30.53.0/24

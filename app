@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 DOCKER=${DOCKER:-docker}
-NETWORK=${APP_NETWORK:-private-apps}
+NETWORK=${APP_NETWORK:-intragate}
 DOMAIN=$(sed -n 's/^DOMAIN=//p' .env)
 PORT=${APP_URL_PORT:+:$APP_URL_PORT} # 엣지가 443이 아닌 포트로 열려 있을 때만 주소에 붙인다.
 
@@ -42,7 +42,7 @@ apps() {
       host=$(printf '%s' "$labels" | grep -o 'Host(`[^`]*`)' | head -1 | sed 's/Host(`\(.*\)`)/\1/') || true
       [ -n "$host" ] || continue
       # IP:포트로 연결한 외부 서비스는 이미지 자리에 대상을 보여 준다.
-      target=$(printf '%s' "$labels" | grep -o 'private-apps.target[=:][0-9.:]*' | head -1 | sed 's/^[^=:]*[=:]//') || true
+      target=$(printf '%s' "$labels" | grep -o 'intragate.target[=:][0-9.:]*' | head -1 | sed 's/^[^=:]*[=:]//') || true
       [ -z "$target" ] || image=http://$target
       printf '%s\thttps://%s%s\t%s\t%s\n' "${host%%.*}" "$host" "$PORT" "$image" "$status"
     done
@@ -139,7 +139,7 @@ deploy() {
       fi
       [ -f "apps/$name/$ctx/Dockerfile" ] || fail "최상위에 Dockerfile이 없습니다."
       echo "    build: \"./$ctx\""
-      echo "    image: private-apps/$name"
+      echo "    image: intragate/$name"
     else
       echo "    image: $src"
     fi
@@ -147,7 +147,7 @@ deploy() {
     echo "      - traefik.enable=true"
     echo "      - traefik.http.routers.$name.rule=Host(\`$name.$DOMAIN\`)"
     [ -z "$port" ] || echo "      - traefik.http.services.$name.loadbalancer.server.port=$port"
-    [ -z "$proxy" ] || echo "      - private-apps.target=$proxy"
+    [ -z "$proxy" ] || echo "      - intragate.target=$proxy"
     if [ -n "$allow" ]; then # 목록 밖의 IP는 프록시가 403으로 거절한다.
       echo "      - traefik.http.middlewares.$name-allow.ipallowlist.sourcerange=$allow"
       echo "      - traefik.http.routers.$name.middlewares=$name-allow"

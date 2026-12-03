@@ -231,16 +231,16 @@ services:
 EOF
   [ -z "$root_ca" ] || cat <<'EOF'
     environment:
-      NODE_EXTRA_CA_CERTS: /etc/private-apps/root_ca.crt
-      SSL_CERT_FILE: /etc/private-apps/ca-bundle.crt
-      REQUESTS_CA_BUNDLE: /etc/private-apps/ca-bundle.crt
-      CURL_CA_BUNDLE: /etc/private-apps/ca-bundle.crt
+      NODE_EXTRA_CA_CERTS: /etc/intragate/root_ca.crt
+      SSL_CERT_FILE: /etc/intragate/ca-bundle.crt
+      REQUESTS_CA_BUNDLE: /etc/intragate/ca-bundle.crt
+      CURL_CA_BUNDLE: /etc/intragate/ca-bundle.crt
       JAVA_TOOL_OPTIONS: >-
-        -Djavax.net.ssl.trustStore=/etc/private-apps/truststore.p12
+        -Djavax.net.ssl.trustStore=/etc/intragate/truststore.p12
         -Djavax.net.ssl.trustStorePassword=changeit
         -Djavax.net.ssl.trustStoreType=PKCS12
     volumes:
-      - ./ca:/etc/private-apps:ro
+      - ./ca:/etc/intragate:ro
 EOF
 } > $D/app.yml
 

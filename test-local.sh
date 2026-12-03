@@ -13,10 +13,10 @@ else echo "오류: docker compose 또는 podman compose가 필요합니다." >&2
 fi
 
 W=.local-test D=.local-test/out/deploy
-dc() { (cd $D && COMPOSE_FILE=$(cat .compose-file) $compose -p private-apps-test --profile test "$@"); }
+dc() { (cd $D && COMPOSE_FILE=$(cat .compose-file) $compose -p intragate-test --profile test "$@"); }
 
 # 이전 실행의 인증서(acme.json)가 새 CA와 섞이지 않게 볼륨까지 지운다.
-export DOCKER=${compose%% *} APP_NETWORK=private-apps-test APP_URL_PORT=8443
+export DOCKER=${compose%% *} APP_NETWORK=intragate-test APP_URL_PORT=8443
 if [ -f $D/.compose-file ]; then
   for a in $D/apps/*/; do [ ! -d "$a" ] || $D/app remove "$(basename "$a")" >/dev/null 2>&1 || true; done
   dc down -v --remove-orphans

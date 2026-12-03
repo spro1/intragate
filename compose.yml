@@ -54,4 +54,4 @@ services:
 
 networks:
   default:
-    name: private-apps # 다른 compose 프로젝트의 앱이 이 이름으로 붙는다.
+    name: intragate # 다른 compose 프로젝트의 앱이 이 이름으로 붙는다.
