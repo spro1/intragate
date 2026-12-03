@@ -137,6 +137,6 @@ Coolify, Dokploy, Dokku 같은 셀프 호스팅 PaaS는 배포 기능이 더 강
 
 ## 라이선스
 
-[MIT](LICENSE)
+[MIT](LICENSE). 스택이 쓰는 외부 소프트웨어는 각자의 라이선스를 따른다: CoreDNS, step-ca, whoami, Docker(Apache-2.0), Traefik(MIT). `ghcr.io/spro1/intragate-step-ca` 이미지는 step-ca와 의존성을 함께 재배포하며, 라이선스 전문은 이미지 안 `/usr/share/licenses/step-ca`에 있다.
 
 <sub>그림은 [stack-diagram](https://github.com/caru-ini/stack-diagram)으로 그렸다. 로고는 각 소유자의 상표다(출처: svgl, gilbarbara/logos, CNCF Artwork, Lucide, smallstep).</sub>

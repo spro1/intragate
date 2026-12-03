@@ -9,6 +9,7 @@ Notable changes per release. The format follows [Keep a Changelog](https://keepa
 ### Security
 
 - step-ca and the `step` CLI are now rebuilt from source (`images/step-ca`) with Go 1.27 and patched libraries (`x/crypto`, `x/net`, gRPC, go-jose, pgx, compress) and published as `ghcr.io/spro1/intragate-step-ca`. Known HIGH and CRITICAL findings drop from 212 in the official 0.30.2 image to 1, which has no fix released yet (go-jose v3, CVE-2026-116587). CI rebuilds the image weekly to pick up Go and Alpine fixes.
+- The image includes the license texts of every bundled Go module and a NOTICE with source locations (`/usr/share/licenses/step-ca`), as Apache-2.0 and MPL-2.0 require for redistribution.
 - The image behaves like the official one: same entrypoint (including `DOCKER_STEPCA_INIT_*` auto-init), healthcheck, `/home/step` volume and low-port capability. Only the KMS plugin (cloud KMS and HSM keys) is left out.
 
 ### Fixed
