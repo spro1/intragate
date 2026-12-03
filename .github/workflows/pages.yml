@@ -23,4 +23,4 @@ jobs:
       - run: mkdir -p _site/img && cp -R site/. _site/ && cp docs/*.png _site/img/
       - uses: actions/upload-pages-artifact@v5
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
