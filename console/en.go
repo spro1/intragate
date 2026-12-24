@@ -225,6 +225,8 @@ var enMsg = map[string]string{
 	"%s 앱을 재시작했습니다.":                                                   "Restarted %s.",
 	"%s 앱을 삭제하지 못했습니다.":                                                "Could not remove %s.",
 	"%s 앱을 삭제했습니다.":                                                    "Removed %s.",
+	"저장하지 못했습니다. 서버 로그를 확인하세요.":                                        "Could not save. Check the server log.",
+	"'%s' 은 지금 배포 중입니다. 끝난 뒤에 다시 하세요.":                                 "'%s' is being deployed right now. Try again when it finishes.",
 	"현재 비밀번호가 틀렸습니다.":                                                  "Current password is wrong.",
 	"새 비밀번호는 8자 이상이어야 합니다.":                                            "The new password must be at least 8 characters.",
 	"새 비밀번호와 확인이 서로 다릅니다.":                                             "The new password and its confirmation differ.",

@@ -73,7 +73,7 @@ ssh <서버> /opt/deploy/app remove myapp
 
 ## 직접 compose를 쓸 때
 
-`app`이 만드는 것과 같은 형태다. `ca`, `whoami`, `console`은 예약된 이름이다.
+`app`이 만드는 것과 같은 형태다. `ca`, `whoami`, `console`, `onboard`는 예약된 이름이다.
 
 ```yaml
 services:

@@ -84,7 +84,7 @@ Put the following in the agent instruction file of an app repository (`AGENTS.md
 
 ## Plain compose
 
-This is the same shape that `app` generates. `ca`, `whoami` and `console` are reserved names.
+This is the same shape that `app` generates. `ca`, `whoami`, `console` and `onboard` are reserved names.
 
 ```yaml
 services:
