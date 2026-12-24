@@ -72,7 +72,7 @@ deploy() {
   name=${pos[0]} src=${pos[1]}
 
   check_name "$name"
-  case $name in ca|whoami|console) die "'$name' 은 예약된 이름입니다." ;; esac
+  case $name in ca|whoami|console|onboard) die "'$name' 은 예약된 이름입니다." ;; esac
   [ -z "$port" ] || [[ $port =~ ^[0-9]+$ ]] || die "포트는 숫자여야 합니다: $port"
   [[ $allow =~ ^[0-9a-fA-F.:/,]*$ ]] || die "허용 대역은 IP나 CIDR을 쉼표로 나눠 씁니다: $allow"
   local git= branch= proxy=

@@ -74,9 +74,13 @@ func TestEnglishComplete(t *testing.T) {
 			t.Errorf("영어 화면에 번역되지 않은 문구: %s", strings.TrimSpace(line))
 		}
 	}
-	src, err := os.ReadFile("main.go")
-	if err != nil {
-		t.Fatal(err)
+	var src []byte
+	for _, f := range []string{"main.go", "auth.go", "deploy.go", "monitor.go"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src = append(src, b...)
 	}
 	lit := regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
 	for _, line := range strings.Split(string(src), "\n") {
