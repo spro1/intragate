@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 잘못된 입력은 ./app을 부르기 전에 걸러져야 한다. 모든 경우가 실행 없이 오류 화면으로 끝난다.
@@ -111,5 +112,22 @@ func TestLoginAndDropSessions(t *testing.T) {
 	dropSessions("dev1", "a")
 	if _, a := sessions["a"]; len(sessions) != 2 || !a || sessions["c"].user != "dev2" {
 		t.Errorf("남은 세션: %v", sessions)
+	}
+}
+
+// 읽기 명령은 ttl 동안 한 번만 실행하고, 앱을 바꾼 뒤(drop)에는 다시 실행한다.
+func TestCmdCache(t *testing.T) {
+	runs := 0
+	c := &cmdCache{ttl: time.Hour, run: func() string { runs++; return "out" }}
+	if c.get() != "out" || c.get() != "out" || runs != 1 {
+		t.Errorf("ttl 안에 %d번 실행했습니다", runs)
+	}
+	c.drop()
+	if c.get(); runs != 2 {
+		t.Errorf("drop 뒤 실행 횟수: %d", runs)
+	}
+	c.ttl = 0
+	if c.get(); runs != 3 {
+		t.Errorf("ttl이 지난 뒤 실행 횟수: %d", runs)
 	}
 }
