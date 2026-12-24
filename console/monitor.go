@@ -182,7 +182,7 @@ type usage struct{ cpu, mem []float64 }
 var usages = map[string]*usage{} // trafficMu가 보호한다.
 
 func sampleUsage() {
-	out, _ := runApp(nil, "stats")
+	out := statsCache.get()
 	trafficMu.Lock()
 	defer trafficMu.Unlock()
 	for _, line := range strings.Split(out, "\n") {
@@ -265,7 +265,7 @@ func sample(url string, dt time.Duration) {
 }
 
 func listApps(name string, u user) []appRow {
-	out, _ := runApp(nil, "list")
+	out := listCache.get()
 	mu.Lock()
 	defer mu.Unlock()
 	var rows []appRow
@@ -341,7 +341,7 @@ func addStats(rows []appRow) (cpu, mem, rpm float64) {
 		}
 	}
 	trafficMu.Unlock()
-	out, _ := runApp(nil, "stats")
+	out := statsCache.get()
 	for _, line := range strings.Split(out, "\n") {
 		f := strings.Split(line, "\t")
 		if len(f) != 5 {

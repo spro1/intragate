@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 )
 
 // lockedBuf는 명령이 쓰는 동안 다른 요청이 읽을 수 있는 출력 버퍼다(배포 진행 상황 표시).
@@ -36,7 +37,46 @@ func (l *lockedBuf) String() string {
 	return l.b.String()
 }
 
+// cmdCache는 ./app의 읽기 명령 결과를 잠깐 기억한다. 화면을 그릴 때마다 실행하면 모니터 화면이
+// 10초마다, 보는 사람마다 docker를 여러 번 부른다(stats는 한 번에 1~2초).
+type cmdCache struct {
+	ttl time.Duration
+	run func() string
+	mu  sync.Mutex
+	at  time.Time
+	out string
+}
+
+// get은 동시에 여러 요청이 와도 한 번만 실행하고 나머지는 그 결과를 기다려 받는다.
+func (c *cmdCache) get() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at.IsZero() || time.Since(c.at) > c.ttl {
+		c.out, c.at = c.run(), time.Now()
+	}
+	return c.out
+}
+
+func (c *cmdCache) drop() {
+	c.mu.Lock()
+	c.at = time.Time{}
+	c.mu.Unlock()
+}
+
+var (
+	listCache  = &cmdCache{ttl: 5 * time.Second}
+	statsCache = &cmdCache{ttl: 10 * time.Second}
+)
+
+func init() { // runAppTo가 이 캐시를 비우므로 run은 여기서 잇는다(초기화 순환을 피한다).
+	listCache.run = func() string { out, _ := runApp(nil, "list"); return out }
+	statsCache.run = func() string { out, _ := runApp(nil, "stats"); return out }
+}
+
 func runAppTo(out *lockedBuf, stdin io.Reader, args ...string) error {
+	if len(args) > 0 && (args[0] == "deploy" || args[0] == "restart" || args[0] == "remove") {
+		defer func() { listCache.drop(); statsCache.drop() }() // 방금 바꾼 것은 바로 보여야 한다.
+	}
 	cmd := exec.Command("./app", args...)
 	cmd.Stdin = stdin
 	cmd.Stdout, cmd.Stderr = out, out
