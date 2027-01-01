@@ -10,7 +10,7 @@ services:
   # 앱 컨테이너용 번들을 만들고 끝난다: 공인 루트 + 사설 루트.
   # SSL_CERT_FILE 등은 기본 번들을 대체하므로 사설 루트만 넣으면 공인 HTTPS 호출이 깨진다.
   ca-bundle:
-    image: alpine/openssl:3.5.9
+    image: alpine/openssl:3.5.10
     entrypoint: ["sh", "-c"]
     command:
       - >
